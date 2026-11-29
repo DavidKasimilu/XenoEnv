@@ -189,7 +189,7 @@ fun KeypadScreen(
                                 initiateCall(contact.primaryNumber, contact.displayName)
                             },
                         shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1C1C1C))
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF2B2B2B))
                     ) {
                         Row(
                             modifier = Modifier
@@ -256,7 +256,7 @@ fun KeypadScreen(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = Color(0xFF18181C),
+            color = Color(0xFF222222),
             tonalElevation = 8.dp
         ) {
             Column(
@@ -359,7 +359,7 @@ fun KeypadScreen(
                         }
                         .testTag("dialpad_call_button"),
                     shape = RoundedCornerShape(27.dp),
-                    color = if (digits.isNotBlank()) Color(0xFF4CAF50) else Color(0xFF2E7D32).copy(alpha = 0.6f)
+                    color = if (digits.isNotBlank()) Color(0xFF6DD58C) else Color(0xFF6DD58C).copy(alpha = 0.5f)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -369,15 +369,15 @@ fun KeypadScreen(
                         Icon(
                             imageVector = Icons.Filled.Call,
                             contentDescription = "Call",
-                            tint = Color.White,
+                            tint = Color(0xFF0B3818),
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Call",
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             fontSize = 17.sp,
-                            color = Color.White
+                            color = Color(0xFF0B3818)
                         )
                     }
                 }
@@ -426,7 +426,7 @@ private fun DialpadPillButton(
             )
             .testTag("dialpad_key_${key.digit}"),
         shape = RoundedCornerShape(27.dp),
-        color = Color(0xFF24242A)
+        color = Color(0xFF121212)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),

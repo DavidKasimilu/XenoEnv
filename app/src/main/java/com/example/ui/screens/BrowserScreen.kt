@@ -241,6 +241,11 @@ private fun browserHeadersFor(isDesktop: Boolean, url: String): Map<String, Stri
     else -> MOBILE_BROWSER_HEADERS
 }
 
+private const val NEW_TAB_URL = "xeno://newtab"
+
+private fun isNewTabUrl(url: String): Boolean =
+    url.isBlank() || url == "about:blank" || url == NEW_TAB_URL
+
 private const val MOBILE_BROWSER_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
@@ -558,8 +563,11 @@ fun BrowserScreen(
     }
 
     LaunchedEffect(currentTab?.url) {
-        if (currentTab != null && !urlInputText.equals(currentTab.url, ignoreCase = true)) {
-            urlInputText = currentTab.url
+        if (currentTab != null) {
+            val shown = if (isNewTabUrl(currentTab.url)) "" else currentTab.url
+            if (!urlInputText.equals(shown, ignoreCase = true)) {
+                urlInputText = shown
+            }
         }
     }
 
@@ -711,7 +719,7 @@ fun BrowserScreen(
 
                         item {
                             IconButton(
-                                onClick = { onOpenNewTab("https://www.google.com") },
+                                onClick = { onOpenNewTab(NEW_TAB_URL) },
                                 modifier = Modifier.size(28.dp)
                             ) {
                                 Icon(
@@ -910,14 +918,16 @@ fun BrowserScreen(
 
                         DropdownMenu(
                             expanded = showMenu,
-                            onDismissRequest = { showMenu = false }
+                            onDismissRequest = { showMenu = false },
+                            shape = RoundedCornerShape(24.dp),
+                            containerColor = Color(0xFF2B2B2B)
                         ) {
                             DropdownMenuItem(
                                 text = { Text("New Tab") },
                                 leadingIcon = { Icon(Icons.Filled.Add, null) },
                                 onClick = {
                                     showMenu = false
-                                    onOpenNewTab("https://www.google.com")
+                                    onOpenNewTab(NEW_TAB_URL)
                                 }
                             )
                             DropdownMenuItem(
@@ -1425,7 +1435,7 @@ fun BrowserScreen(
                                     }
 
                                     // If it's a new WebView or about:blank, load the target URL
-                                    if (url.isNullOrBlank() || url == "about:blank") {
+                                    if ((url.isNullOrBlank() || url == "about:blank") && !isNewTabUrl(tab.url)) {
                                         loadUrl(tab.url, browserHeadersFor(tab.isDesktopMode, tab.url))
                                     }
                                 }
@@ -1438,6 +1448,18 @@ fun BrowserScreen(
                         )
                     }
                 }
+            }
+
+            // Chrome style New tab page over the (blank) web view
+            if (currentTab != null && isNewTabUrl(currentTab.url)) {
+                ChromeNewTabPage(
+                    history = history,
+                    savedPasswordCount = savedPasswords.size,
+                    onSearch = { submitUrl(it) },
+                    onOpenUrl = { submitUrl(it) },
+                    onOpenDownloads = onOpenDownloads,
+                    onManagePasswords = { onSetShowPasswordManager(true) }
+                )
             }
         }
     }
@@ -1555,7 +1577,7 @@ fun BrowserScreen(
         ModalBottomSheet(
             onDismissRequest = { onSetShowTabSwitcher(false) },
             sheetState = rememberModalBottomSheetState(),
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = Color(0xFF131313)
         ) {
             Column(
                 modifier = Modifier
@@ -1573,7 +1595,7 @@ fun BrowserScreen(
                         fontWeight = FontWeight.Bold
                     )
                     IconButton(onClick = {
-                        onOpenNewTab("https://www.google.com")
+                        onOpenNewTab(NEW_TAB_URL)
                     }) {
                         Icon(
                             imageVector = Icons.Filled.Add,
@@ -1596,9 +1618,9 @@ fun BrowserScreen(
                                 .fillMaxWidth()
                                 .clickable { onSelectTab(tab.id) }
                                 .testTag("tab_item_${tab.id}"),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(24.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                                containerColor = if (isSelected) Color(0xFF90D96B) else Color(0xFF2B2B2B)
                             )
                         ) {
                             Row(
@@ -1610,16 +1632,17 @@ fun BrowserScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = tab.title.ifBlank { "New Tab" },
+                                        text = if (isNewTabUrl(tab.url)) "New tab" else tab.title.ifBlank { "New tab" },
                                         style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isSelected) Color(0xFF0B3818) else Color(0xFFE3E3E3),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = tab.url,
+                                        text = if (isNewTabUrl(tab.url)) "Google" else tab.url,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (isSelected) Color(0xFF1E4D2B) else Color(0xFFC4C7C5),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

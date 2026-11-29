@@ -687,6 +687,7 @@ fun XenoApp(
                                         onStartCallWithSim = { number, name, sim -> viewModel.startCall(number = number, name = name, simCard = sim) },
                                         onWhatsAppCall = { number, name -> viewModel.initiateWhatsAppCall(context, number, name) },
                                         onSpeedBoost = { viewModel.triggerSpeedBoost() },
+                                        onOpenSettings = { viewModel.selectTab(XenoTab.SETTINGS) },
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -738,7 +739,8 @@ fun XenoApp(
                                         onSimulateAlert = { viewModel.simulateIncomingAlert(it) },
                                         onOpenAppDetailsSettings = { XenoNotificationListenerService.openAppDetailsSettings(context) },
                                         onSimulateSms = { viewModel.simulateIncomingSms() },
-                                        onReplyNotification = { notif, text -> viewModel.replyToNotification(notif, text) }
+                                        onReplyNotification = { notif, text -> viewModel.replyToNotification(notif, text) },
+                                        onOpenSettings = { viewModel.selectTab(XenoTab.SETTINGS) }
                                     )
                                 }
                                 XenoTab.BROWSER, XenoTab.CLONE_SPACE -> {
@@ -841,6 +843,7 @@ fun XenoApp(
                                         onStartCall = { number, name -> viewModel.startCall(number = number, name = name) },
                                         onStartCallWithSim = { number, name, sim -> viewModel.startCall(number = number, name = name, simCard = sim) },
                                         onWhatsAppCall = { number, name -> viewModel.initiateWhatsAppCall(context, number, name) },
+                                        onOpenSettings = { viewModel.selectTab(XenoTab.SETTINGS) },
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }

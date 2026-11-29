@@ -12,6 +12,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -118,11 +123,16 @@ fun MessagesScreen(
     onSimulateSms: () -> Unit = {},
     onSimulateCall: () -> Unit = {},
     onReplyNotification: (DeviceNotification, String) -> Unit = { _, _ -> },
+    onOpenSettings: () -> Unit = {},
     listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     var selectedThreadIds by remember { mutableStateOf(setOf<Long>()) }
     val isSelectionMode = selectedThreadIds.isNotEmpty()
+    var showSearchField by remember { mutableStateOf(false) }
+    var showProfileDrawer by remember { mutableStateOf(false) }
+    val messagesContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.activity.compose.BackHandler(enabled = showProfileDrawer) { showProfileDrawer = false }
 
     val filteredThreads = remember(threads, searchQuery) {
         val uniqueThreads = threads.distinctBy { it.threadId.takeIf { id -> id != 0L } ?: it.address }
@@ -137,7 +147,7 @@ fun MessagesScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF1C1C1C))) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Selection Action Bar
             if (isSelectionMode) {
@@ -175,37 +185,83 @@ fun MessagesScreen(
                     }
                 }
             } else {
-                // Search Bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
+                // Google Messages header: title, search, profile
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .testTag("search_sms_input"),
-                    leadingIcon = {
+                        .padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Messages",
+                        fontSize = 26.sp,
+                        color = Color(0xFFE3E3E3),
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { showSearchField = !showSearchField }) {
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = "Search",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = Color(0xFFE3E3E3)
                         )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Clear,
-                                    contentDescription = "Clear search"
-                                )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF2B2B2B))
+                            .border(3.dp, Color(0xFF8AB4F8), CircleShape)
+                            .clickable { showProfileDrawer = true }
+                            .testTag("messages_profile_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Person,
+                            contentDescription = "Profile",
+                            tint = Color(0xFFE3E3E3),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                if (showSearchField || searchQuery.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .testTag("search_sms_input"),
+                        placeholder = { Text("Search conversations", color = Color(0xFFC4C7C5)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Search,
+                                contentDescription = "Search",
+                                tint = Color(0xFFC4C7C5)
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchQueryChange("") }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Clear,
+                                        contentDescription = "Clear search",
+                                        tint = Color(0xFFC4C7C5)
+                                    )
+                                }
                             }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedContainerColor = Color(0xFF2B2B2B),
+                            unfocusedContainerColor = Color(0xFF2B2B2B)
+                        )
+                    )
+                }
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
 
             if (filteredThreads.isEmpty()) {
                 Box(
@@ -238,9 +294,12 @@ fun MessagesScreen(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 80.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .background(Color(0xFF131313)),
+                    contentPadding = PaddingValues(start = 0.dp, end = 0.dp, top = 14.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     itemsIndexed(
                         items = filteredThreads,
@@ -271,6 +330,68 @@ fun MessagesScreen(
                             }
                         )
                     }
+                }
+            }
+        }
+
+        // Profile drawer (Google Messages): settings, help
+        if (showProfileDrawer) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .clickable { showProfileDrawer = false }
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 24.dp)
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(Color(0xFF1C1C1C))
+                    .padding(vertical = 12.dp)
+                    .testTag("messages_profile_drawer")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF2B2B2B))
+                            .border(3.dp, Color(0xFF8AB4F8), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Filled.Person, contentDescription = null, tint = Color(0xFFE3E3E3))
+                    }
+                    Column {
+                        Text("Messages", fontSize = 20.sp, color = Color(0xFFE3E3E3))
+                        Text(
+                            "${threads.size} conversations",
+                            fontSize = 14.sp,
+                            color = Color(0xFFC4C7C5)
+                        )
+                    }
+                }
+                MessagesDrawerItem(Icons.Filled.Settings, "Messages settings") {
+                    showProfileDrawer = false
+                    onOpenSettings()
+                }
+                MessagesDrawerItem(Icons.Filled.Help, "Help & feedback") {
+                    showProfileDrawer = false
+                    try {
+                        messagesContext.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://support.google.com/messages")
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (_: Exception) {}
                 }
             }
         }
@@ -831,99 +952,124 @@ fun SmsThreadItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    val unread = !thread.read
+    val avatarPalette = listOf(
+        Color(0xFFF48FB1), Color(0xFF81C995), Color(0xFFFFA45C),
+        Color(0xFF7FD6E8), Color(0xFFFFD666), Color(0xFFC6A0F6)
+    )
+    val avatarColor = avatarPalette[kotlin.math.abs(thread.displayName.hashCode()) % avatarPalette.size]
+    val isNumberLike = thread.displayName.firstOrNull()?.let { !it.isLetter() } ?: true
+
+    Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(if (isSelected) Color(0xFF2B2B2B) else Color.Transparent)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onLongPress = { onToggleSelection() },
                     onTap = { onClick() }
                 )
             }
+            .padding(horizontal = 20.dp, vertical = 14.dp)
             .testTag("sms_thread_${thread.threadId}"),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) Color(0xFFA8C7FA) else avatarColor),
+            contentAlignment = Alignment.Center
         ) {
-            if (isSelected) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(46.dp),
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("✓", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    }
-                }
-            } else {
-                ContactAvatar(nameOrNumber = thread.displayName, size = 46.dp)
+            when {
+                isSelected -> Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color(0xFF062E6F))
+                isNumberLike -> Icon(
+                    Icons.Filled.Person,
+                    contentDescription = null,
+                    tint = Color(0xFF1C1C1C),
+                    modifier = Modifier.size(30.dp)
+                )
+                else -> Text(
+                    text = thread.displayName.first().uppercaseChar().toString(),
+                    fontSize = 26.sp,
+                    color = Color(0xFF1C1C1C)
+                )
             }
+        }
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = thread.displayName,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (!thread.read) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = thread.formattedDate,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (!thread.read) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (!thread.read) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = thread.snippet,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (!thread.read) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (!thread.read) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    if (thread.unreadCount > 0 && !isSelected) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 8.dp)
-                        ) {
-                            Text(
-                                text = thread.unreadCount.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = thread.displayName,
+                    fontSize = 18.sp,
+                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                    color = Color(0xFFE3E3E3),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = thread.formattedDate,
+                    fontSize = 13.sp,
+                    color = if (unread) Color(0xFFE3E3E3) else Color(0xFFC4C7C5),
+                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = thread.snippet,
+                    fontSize = 15.sp,
+                    color = if (unread) Color(0xFFE3E3E3) else Color(0xFFC4C7C5),
+                    fontWeight = if (unread) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (thread.unreadCount > 0 && !isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFA8C7FA))
+                    ) {
+                        Text(
+                            text = thread.unreadCount.toString(),
+                            fontSize = 12.sp,
+                            color = Color(0xFF062E6F),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MessagesDrawerItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE3E3E3), modifier = Modifier.size(24.dp))
+        Text(text = label, fontSize = 17.sp, color = Color(0xFFE3E3E3))
     }
 }

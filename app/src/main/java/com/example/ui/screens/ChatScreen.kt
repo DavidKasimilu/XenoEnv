@@ -513,15 +513,30 @@ fun ChatScreen(
                             )
                         }
                     } else {
-                        MessageBubble(
-                            message = msg,
-                            availableSims = availableSims,
-                            onRetryClick = {
-                                onSendMessage(msg.body, activeSim)
-                            },
-                            onClick = {},
-                            onLongClick = { selectedMessageForAction = msg }
-                        )
+                        val previousMsg = messages.getOrNull(index - 1)
+                        val showDayHeader = previousMsg == null || previousMsg.formattedDate != msg.formattedDate
+                        Column {
+                            if (showDayHeader) {
+                                Text(
+                                    text = "${msg.formattedDate} \u2022 ${msg.formattedTime}",
+                                    fontSize = 13.sp,
+                                    color = Color(0xFFC4C7C5),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 18.dp, bottom = 14.dp)
+                                )
+                            }
+                            MessageBubble(
+                                message = msg,
+                                availableSims = availableSims,
+                                onRetryClick = {
+                                    onSendMessage(msg.body, activeSim)
+                                },
+                                onClick = {},
+                                onLongClick = { selectedMessageForAction = msg }
+                            )
+                        }
                     }
                 }
             }

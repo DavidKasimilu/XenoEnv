@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -47,6 +48,9 @@ import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
@@ -114,6 +118,7 @@ fun CallsScreen(
     onWhatsAppCall: (String, String?) -> Unit = { _, _ -> },
     onSimulateIncomingCall: () -> Unit = {},
     onSpeedBoost: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
@@ -127,10 +132,15 @@ fun CallsScreen(
     var availableSims by remember { mutableStateOf<List<SimCardInfo>>(emptyList()) }
     var selectedCallIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showPhoneDrawer by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
     val isSelectionMode = selectedCallIds.isNotEmpty()
 
     BackHandler(enabled = isSelectionMode) {
         selectedCallIds = emptySet()
+    }
+    BackHandler(enabled = showPhoneDrawer) {
+        showPhoneDrawer = false
     }
 
     LaunchedEffect(Unit) {
@@ -331,12 +341,12 @@ fun CallsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = onOpenContacts,
+                            onClick = { showPhoneDrawer = true },
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Menu,
-                                contentDescription = "Menu / Contacts",
+                                contentDescription = "Menu",
                                 tint = Color(0xFFB0B0B4),
                                 modifier = Modifier.size(22.dp)
                             )
@@ -512,12 +522,19 @@ fun CallsScreen(
                         itemsIndexed(
                             items = groups,
                             key = { _, group -> "call_grp_${group.latestEntry.id}_${group.latestEntry.number}" }
-                        ) { _, group ->
+                        ) { index, group ->
                             val entry = group.latestEntry
                             val isExpanded = remember(expandedLogId, entry.id) { expandedLogId == entry.id }
                             val isSelected = remember(selectedCallIds, entry.id) { entry.id in selectedCallIds }
                             
+                            val cardShape = RoundedCornerShape(
+                                topStart = if (index == 0) 24.dp else 4.dp,
+                                topEnd = if (index == 0) 24.dp else 4.dp,
+                                bottomStart = if (index == groups.lastIndex) 24.dp else 4.dp,
+                                bottomEnd = if (index == groups.lastIndex) 24.dp else 4.dp
+                            )
                             RecentsCallCard(
+                                shape = cardShape,
                                 entry = entry,
                                 callCount = group.count,
                                 isExpanded = isExpanded,
@@ -552,12 +569,80 @@ fun CallsScreen(
                                     group.entries.forEach { onDeleteCall(it) }
                                 }
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
                         }
                     }
                 }
             }
         }
+
+        // Phone drawer (Google Phone): Contacts, Settings, Clear call history, Help & feedback
+        if (showPhoneDrawer) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .clickable { showPhoneDrawer = false }
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(300.dp)
+                    .background(Color(0xFF1C1C1C))
+                    .padding(horizontal = 12.dp, vertical = 20.dp)
+                    .testTag("phone_drawer")
+            ) {
+                Text(
+                    text = "Phone",
+                    fontSize = 26.sp,
+                    color = Color(0xFFE3E3E3),
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 24.dp)
+                )
+                PhoneDrawerItem(Icons.Filled.Person, "Contacts") {
+                    showPhoneDrawer = false
+                    onOpenContacts()
+                }
+                PhoneDrawerItem(Icons.Filled.Settings, "Settings") {
+                    showPhoneDrawer = false
+                    onOpenSettings()
+                }
+                PhoneDrawerItem(Icons.Filled.History, "Clear call history") {
+                    showPhoneDrawer = false
+                    showClearHistoryDialog = true
+                }
+                PhoneDrawerItem(Icons.Filled.Help, "Help & feedback") {
+                    showPhoneDrawer = false
+                    try {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://support.google.com/phoneapp")
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            title = { Text("Clear call history", color = Color.White) },
+            text = { Text("This will delete your entire call history.", color = Color(0xFFD0D0D4)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearHistoryDialog = false
+                    onClearAll()
+                }) { Text("Clear", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) {
+                    Text("Cancel", color = Color(0xFFB0B0B4))
+                }
+            },
+            containerColor = Color(0xFF2B2B2B)
+        )
     }
 
     // Delete Multiple Selected Calls Confirmation Dialog
@@ -678,6 +763,7 @@ private fun FavoriteContactItem(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecentsCallCard(
+    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
     entry: CallLogEntry,
     callCount: Int = 1,
     isExpanded: Boolean,
@@ -695,12 +781,7 @@ private fun RecentsCallCard(
     onDeleteClick: () -> Unit
 ) {
     val avatarColor = remember(entry.displayName) {
-        val colors = listOf(
-            Color(0xFFC62828), Color(0xFF2E7D32), Color(0xFF1565C0),
-            Color(0xFFE65100), Color(0xFF6A1B9A), Color(0xFF00838F)
-        )
-        val hash = kotlin.math.abs(entry.displayName.hashCode())
-        colors[hash % colors.size]
+        com.example.ui.components.CallUi.avatarColor(entry.displayName)
     }
 
     val titleText = remember(entry.displayName, callCount) {
@@ -711,15 +792,15 @@ private fun RecentsCallCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
             .testTag("call_item_${entry.id}"),
-        shape = RoundedCornerShape(16.dp),
+        shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) Color(0xFF2E2E36) else Color(0xFF1C1C1C)
+            containerColor = if (isSelected) Color(0xFF3C3C3C) else Color(0xFF2B2B2B)
         )
     ) {
         Column(
@@ -765,9 +846,9 @@ private fun RecentsCallCard(
                     Column {
                         Text(
                             text = titleText,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color(0xFFE3E3E3),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -802,9 +883,9 @@ private fun RecentsCallCard(
                         }
                         Text(
                             text = simName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFF4081),
-                            fontWeight = FontWeight.Medium
+                            fontSize = 14.sp,
+                            color = Color(0xFFF48FB1),
+                            fontWeight = FontWeight.Normal
                         )
                     }
                 }
@@ -854,13 +935,25 @@ private fun RecentsCallCard(
                         .fillMaxWidth()
                         .padding(top = 12.dp)
                 ) {
+                    Text(
+                        text = entry.formattedTimeOfDay,
+                        fontSize = 16.sp,
+                        color = Color(0xFFE3E3E3),
+                        modifier = Modifier.padding(start = 2.dp)
+                    )
+                    Text(
+                        text = "See more in History",
+                        fontSize = 14.sp,
+                        color = Color(0xFFC4C7C5),
+                        modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 10.dp)
+                    )
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(onClick = onMessageClick),
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF28282D)
+                        color = Color(0xFF1C1C1C)
                     ) {
                         Row(
                             modifier = Modifier
@@ -892,7 +985,7 @@ private fun RecentsCallCard(
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(onClick = onHistoryClick),
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF28282D)
+                        color = Color(0xFF1C1C1C)
                     ) {
                         Row(
                             modifier = Modifier
@@ -1201,7 +1294,7 @@ fun ContactHistoryView(
                         .clip(RoundedCornerShape(26.dp))
                         .clickable { onMessage(contactCall.number, contactCall.displayName) },
                     shape = RoundedCornerShape(26.dp),
-                    color = Color(0xFF28282D)
+                    color = Color(0xFF1C1C1C)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -1225,5 +1318,26 @@ fun ContactHistoryView(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun PhoneDrawerItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE3E3E3), modifier = Modifier.size(24.dp))
+        Text(text = label, fontSize = 17.sp, color = Color(0xFFE3E3E3))
     }
 }
