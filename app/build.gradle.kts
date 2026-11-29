@@ -17,8 +17,11 @@ android {
     applicationId = "com.aistudio.xeno.kphvwt"
     minSdk = 24
     targetSdk = 35
-    versionCode = 1
-    versionName = "1.0"
+    // Release 01 of the remake. Bump xeno.versionName in gradle.properties for each new release
+    // (02, 03, ...). The CI passes -Pxeno.versionCode=<run number> so every new build always has a
+    // higher versionCode and installs OVER the previous one as an update.
+    versionCode = (project.findProperty("xeno.versionCode") as String?)?.toIntOrNull() ?: 1
+    versionName = (project.findProperty("xeno.versionName") as String?) ?: "01"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
