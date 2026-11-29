@@ -145,7 +145,7 @@ fun KeypadScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF121214))
+            .background(Color(0xFF1C1C1C))
             .testTag("keypad_screen")
     ) {
         // Upper section: Suggested contacts
@@ -189,7 +189,7 @@ fun KeypadScreen(
                                 initiateCall(contact.primaryNumber, contact.displayName)
                             },
                         shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E22))
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1C1C1C))
                     ) {
                         Row(
                             modifier = Modifier

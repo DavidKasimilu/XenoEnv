@@ -232,6 +232,22 @@ object PriorityContactManager {
             OngoingCallHelper.wakeDeviceScreenForIncomingCall(context)
         }
 
+        // Remember whether the phone would have rung normally BEFORE we touch any audio settings.
+        // If it would, the system ringer plays the user's set ringtone and we must not add a
+        // second ringtone / vibration on top of it.
+        val ringerWasAudible = try {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val nmPre = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val ringerNormal = am?.ringerMode == AudioManager.RINGER_MODE_NORMAL
+            val dndOff = nmPre == null ||
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                nmPre.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL ||
+                nmPre.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+            ringerNormal && dndOff
+        } catch (_: Exception) {
+            true
+        }
+
         // 2. Lift System Do Not Disturb (DND) filter if permitted
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -289,7 +305,11 @@ object PriorityContactManager {
             Log.w(TAG, "Audio volume bypass failed: ${e.message}")
         }
 
-        // 4. Trigger high-priority vibration & alarm-stream ringtone fallback
+        // 4. Fallback vibration & ringtone: ONLY when the phone was silenced (silent / vibrate / DND).
+        //    When it was ringing normally, the system ringer already plays the user's ringtone.
+        if (isCall && ringerWasAudible) {
+            return
+        }
         try {
             val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             if (vibrator != null && vibrator.hasVibrator()) {
@@ -319,7 +339,11 @@ object PriorityContactManager {
     private fun startPriorityAlarmRingtoneFallback(context: Context) {
         try {
             stopPriorityAlertSound()
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+            val uri = try {
+                RingtoneManager.getActualDefaultRingtoneUri(context.applicationContext, RingtoneManager.TYPE_RINGTONE)
+            } catch (_: Exception) {
+                null
+            } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 ?: return

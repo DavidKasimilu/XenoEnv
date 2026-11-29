@@ -169,6 +169,78 @@ object BrowserWebViewPool {
     }
 }
 
+/**
+ * Native side of WhatsApp Web / Meet / Zoom / Teams calling in the browser.
+ * The page reports (through the WebRTC hook injected below) when a real call connects or ends so the
+ * phone can switch to communication audio mode (mic + speaker routing) and back.
+ * It is only exposed to pages on known call platforms (see applyBrowserModeSettings).
+ */
+private class BrowserWebCallBridge(private val appContext: android.content.Context) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var startedByUs = false
+
+    @android.webkit.JavascriptInterface
+    fun onCallStarted(isVideo: Boolean) {
+        mainHandler.post {
+            try {
+                val am = appContext.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return@post
+                // Never touch audio while a real GSM call is in progress
+                if (am.mode == android.media.AudioManager.MODE_IN_CALL) return@post
+                am.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+                am.isMicrophoneMute = false
+                @Suppress("DEPRECATION")
+                am.isSpeakerphoneOn = true
+                startedByUs = true
+            } catch (_: Exception) {}
+        }
+    }
+
+    @android.webkit.JavascriptInterface
+    fun onCallEnded() {
+        mainHandler.post {
+            try {
+                if (!startedByUs) return@post
+                val am = appContext.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return@post
+                @Suppress("DEPRECATION")
+                am.isSpeakerphoneOn = false
+                am.mode = android.media.AudioManager.MODE_NORMAL
+                startedByUs = false
+            } catch (_: Exception) {}
+        }
+    }
+}
+
+// Real Chrome major version of this phone's WebView. WhatsApp Web only enables calling for a
+// current browser, so the desktop identity must use the real version instead of a fixed old one.
+@Volatile
+private var browserChromeMajor: String = "131"
+
+private fun detectBrowserChromeMajor(context: android.content.Context) {
+    try {
+        val ua = android.webkit.WebSettings.getDefaultUserAgent(context)
+        Regex("Chrome/(\\d+)\\.").find(ua)?.groupValues?.get(1)?.let { browserChromeMajor = it }
+    } catch (_: Exception) {
+    }
+}
+
+private fun isWhatsAppWebUrl(url: String): Boolean = url.contains("web.whatsapp.com", ignoreCase = true)
+
+/** Windows desktop Chrome identity: the one WhatsApp Web expects before it turns on voice / video calls. */
+private fun whatsAppWebUserAgent(): String =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$browserChromeMajor.0.0.0 Safari/537.36"
+
+private fun whatsAppWebHeaders(): Map<String, String> = mapOf(
+    "Sec-CH-UA" to "\"Google Chrome\";v=\"$browserChromeMajor\", \"Chromium\";v=\"$browserChromeMajor\", \"Not_A Brand\";v=\"24\"",
+    "Sec-CH-UA-Mobile" to "?0",
+    "Sec-CH-UA-Platform" to "\"Windows\""
+)
+
+private fun browserHeadersFor(isDesktop: Boolean, url: String): Map<String, String> = when {
+    isWhatsAppWebUrl(url) -> whatsAppWebHeaders()
+    isDesktop -> DESKTOP_BROWSER_HEADERS
+    else -> MOBILE_BROWSER_HEADERS
+}
+
 private const val MOBILE_BROWSER_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
@@ -201,6 +273,8 @@ private fun applyBrowserModeSettings(webView: WebView, isDesktopMode: Boolean, c
         currentUrl.contains("web.whatsapp.com", ignoreCase = true)
 
     val forceDesktop = isDesktopMode || isOnlineCallPlatform
+    val isWhatsAppWeb = isWhatsAppWebUrl(currentUrl)
+    if (isWhatsAppWeb) detectBrowserChromeMajor(webView.context)
 
     webView.settings.apply {
         javaScriptEnabled = true
@@ -225,10 +299,23 @@ private fun applyBrowserModeSettings(webView: WebView, isDesktopMode: Boolean, c
         setRenderPriority(android.webkit.WebSettings.RenderPriority.HIGH)
         mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-        userAgentString = if (forceDesktop) DESKTOP_BROWSER_USER_AGENT else MOBILE_BROWSER_USER_AGENT
+        userAgentString = when {
+            isWhatsAppWeb -> whatsAppWebUserAgent()
+            forceDesktop -> DESKTOP_BROWSER_USER_AGENT
+            else -> MOBILE_BROWSER_USER_AGENT
+        }
         textZoom = 100
         defaultTextEncodingName = "UTF-8"
     }
+
+    // Call bridge only on call platforms (WhatsApp Web, Meet, Teams, Zoom)
+    try {
+        if (isOnlineCallPlatform) {
+            webView.addJavascriptInterface(BrowserWebCallBridge(webView.context.applicationContext), "XenoCallBridge")
+        } else {
+            webView.removeJavascriptInterface("XenoCallBridge")
+        }
+    } catch (_: Exception) {}
 
     webView.isFocusable = true
     webView.isFocusableInTouchMode = true
@@ -312,6 +399,40 @@ private fun injectBrowserHelperEngine(view: WebView?, isDesktopMode: Boolean) {
                             }, 50);
                         } catch(e) {}
                     }, true);
+                }
+
+                // WebRTC call hook: tell the phone when a real call connects / ends (audio routing)
+                if (!window.__xenoRtcHooked && window.RTCPeerConnection && window.XenoCallBridge) {
+                    window.__xenoRtcHooked = true;
+                    var XenoOrigPC = window.RTCPeerConnection;
+                    var xenoLivePCs = 0;
+                    var XenoWrappedPC = function(cfg, opt) {
+                        var pc = new XenoOrigPC(cfg, opt);
+                        var counted = false;
+                        pc.addEventListener('connectionstatechange', function() {
+                            var st = pc.connectionState;
+                            if (st === 'connected' && !counted) {
+                                counted = true;
+                                xenoLivePCs++;
+                                if (xenoLivePCs === 1) {
+                                    var hasVideo = false;
+                                    try { hasVideo = pc.getSenders().some(function(s) { return s.track && s.track.kind === 'video'; }); } catch (e1) {}
+                                    try { window.XenoCallBridge.onCallStarted(hasVideo); } catch (e2) {}
+                                }
+                            } else if ((st === 'closed' || st === 'failed' || st === 'disconnected') && counted) {
+                                counted = false;
+                                xenoLivePCs = Math.max(0, xenoLivePCs - 1);
+                                if (xenoLivePCs === 0) {
+                                    try { window.XenoCallBridge.onCallEnded(); } catch (e3) {}
+                                }
+                            }
+                        });
+                        return pc;
+                    };
+                    XenoWrappedPC.prototype = XenoOrigPC.prototype;
+                    if (XenoOrigPC.generateCertificate) { XenoWrappedPC.generateCertificate = XenoOrigPC.generateCertificate.bind(XenoOrigPC); }
+                    window.RTCPeerConnection = XenoWrappedPC;
+                    window.webkitRTCPeerConnection = XenoWrappedPC;
                 }
 
                 // WebRTC Online Call helper: ensure mediaDevices & getUserMedia are exposed and functional
@@ -472,7 +593,7 @@ fun BrowserScreen(
         val isDesktop = currentTab?.isDesktopMode == true
         activeWebView?.let { wv ->
             applyBrowserModeSettings(wv, isDesktop, targetUrl)
-            wv.loadUrl(targetUrl, if (isDesktop) DESKTOP_BROWSER_HEADERS else MOBILE_BROWSER_HEADERS)
+            wv.loadUrl(targetUrl, browserHeadersFor(isDesktop, targetUrl))
         }
     }
 
@@ -836,7 +957,7 @@ fun BrowserScreen(
                                         applyBrowserModeSettings(wv, nextDesktopMode, reloadUrl)
                                         wv.loadUrl(
                                             reloadUrl,
-                                            if (nextDesktopMode) DESKTOP_BROWSER_HEADERS else MOBILE_BROWSER_HEADERS
+                                            browserHeadersFor(nextDesktopMode, reloadUrl)
                                         )
                                     }
                                 },
@@ -1305,7 +1426,7 @@ fun BrowserScreen(
 
                                     // If it's a new WebView or about:blank, load the target URL
                                     if (url.isNullOrBlank() || url == "about:blank") {
-                                        loadUrl(tab.url, if (tab.isDesktopMode) DESKTOP_BROWSER_HEADERS else MOBILE_BROWSER_HEADERS)
+                                        loadUrl(tab.url, browserHeadersFor(tab.isDesktopMode, tab.url))
                                     }
                                 }
                                 activeWebView = wv

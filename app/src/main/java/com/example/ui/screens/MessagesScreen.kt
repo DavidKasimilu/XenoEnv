@@ -276,19 +276,22 @@ fun MessagesScreen(
         }
 
         // Start Chat FAB
-        FloatingActionButton(
+        androidx.compose.material3.ExtendedFloatingActionButton(
             onClick = onStartNewChat,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(20.dp)
                 .testTag("start_chat_fab"),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
+            shape = RoundedCornerShape(20.dp),
+            containerColor = Color(0xFFD3E3FD),
+            contentColor = Color(0xFF041E49)
         ) {
             Icon(
                 imageVector = Icons.Filled.Edit,
                 contentDescription = "Start new chat"
             )
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(10.dp))
+            Text(text = "Start chat", fontWeight = FontWeight.Medium)
         }
     }
 }

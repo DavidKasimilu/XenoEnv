@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
@@ -106,6 +108,8 @@ import com.example.ui.viewmodel.MediaFilter
 
 enum class GalleryTab { IMAGES, VIDEOS }
 
+private enum class GalleryPage { PHOTOS, COLLECTIONS }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GalleryScreen(
@@ -137,6 +141,12 @@ fun GalleryScreen(
     }
 
     val context = LocalContext.current
+
+    var galleryPage by remember { mutableStateOf(GalleryPage.PHOTOS) }
+    var openedFolder by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = openedFolder != null && selectedImageItem == null && selectedVideoItem == null) {
+        openedFolder = null
+    }
 
     var hasVideoPermission by remember {
         mutableStateOf(
@@ -209,7 +219,7 @@ fun GalleryScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().testTag("gallery_screen")) {
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF131313)).testTag("gallery_screen")) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header
             Row(
@@ -325,7 +335,10 @@ fun GalleryScreen(
             }
 
             // TabRow with badges
-            TabRow(selectedTabIndex = currentTab.ordinal) {
+            TabRow(
+                selectedTabIndex = currentTab.ordinal,
+                containerColor = Color.Transparent
+            ) {
                 Tab(
                     selected = currentTab == GalleryTab.IMAGES,
                     onClick = { currentTab = GalleryTab.IMAGES },
@@ -531,15 +544,52 @@ fun GalleryScreen(
                             }
                         }
 
-                        // One simple grid: every folder is a header followed by its thumbnails
-                        FolderGroupedGrid(
-                            items = filteredItems,
-                            gridState = gridState,
-                            onItemClick = { item ->
-                                if (item.isVideo) onSelectVideo(item) else onSelectImage(item)
+                        if (galleryPage == GalleryPage.COLLECTIONS) {
+                            val folderName = openedFolder
+                            if (folderName == null) {
+                                CollectionsPage(
+                                    mediaItems = mediaItems,
+                                    onOpenFolder = { openedFolder = it },
+                                    onShowPhotos = {
+                                        currentTab = GalleryTab.IMAGES
+                                        galleryPage = GalleryPage.PHOTOS
+                                    },
+                                    onShowVideos = {
+                                        currentTab = GalleryTab.VIDEOS
+                                        galleryPage = GalleryPage.PHOTOS
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                FolderGroupedGrid(
+                                    items = mediaItems.filter { it.folderName == folderName },
+                                    gridState = gridState,
+                                    onItemClick = { item ->
+                                        if (item.isVideo) onSelectVideo(item) else onSelectImage(item)
+                                    },
+                                    onItemLongClick = { mediaToDelete = it },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        } else {
+                            MonthGroupedGrid(
+                                items = filteredItems,
+                                gridState = gridState,
+                                onItemClick = { item ->
+                                    if (item.isVideo) onSelectVideo(item) else onSelectImage(item)
+                                },
+                                onItemLongClick = { mediaToDelete = it },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        GalleryBottomPill(
+                            page = galleryPage,
+                            onPage = {
+                                galleryPage = it
+                                openedFolder = null
                             },
-                            onItemLongClick = { mediaToDelete = it },
-                            modifier = Modifier.weight(1f)
+                            onCreate = onOpenBuiltInCamera
                         )
                     }
                 }
@@ -1071,12 +1121,13 @@ private fun FolderGroupedGrid(
 private fun FolderGridThumb(
     item: MediaItem,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    corner: androidx.compose.ui.unit.Dp = 4.dp
 ) {
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(corner))
             .background(Color(0xFF1A1A1A))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .testTag("gallery_thumb_${item.id}")
@@ -1119,6 +1170,269 @@ private fun FolderGridThumb(
                 contentDescription = item.displayName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+
+/** Google Photos style grid: all media newest first, 5 columns, 1dp gaps, centered month headers. */
+@Composable
+private fun MonthGroupedGrid(
+    items: List<MediaItem>,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    onItemClick: (MediaItem) -> Unit,
+    onItemLongClick: (MediaItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val groups = remember(items) {
+        val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        val monthOnly = java.text.SimpleDateFormat("MMMM", java.util.Locale.getDefault())
+        val monthYear = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.getDefault())
+        val cal = java.util.Calendar.getInstance()
+        items.sortedByDescending { it.dateAdded }
+            .groupBy {
+                cal.timeInMillis = it.dateAdded * 1000L
+                val date = java.util.Date(it.dateAdded * 1000L)
+                if (cal.get(java.util.Calendar.YEAR) == thisYear) monthOnly.format(date) else monthYear.format(date)
+            }
+            .toList()
+    }
+
+    LazyVerticalGrid(
+        state = gridState,
+        columns = GridCells.Fixed(5),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("gallery_folder_grid"),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(1.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        groups.forEach { (label, list) ->
+            item(key = "month_$label", span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    text = label,
+                    fontSize = 17.sp,
+                    color = Color(0xFFE3E3E3),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 18.dp)
+                )
+            }
+            itemsIndexed(
+                list,
+                key = { index, item -> "mg_${label}_${item.id}_${item.uri}_$index" }
+            ) { _, item ->
+                FolderGridThumb(
+                    item = item,
+                    onClick = { onItemClick(item) },
+                    onLongClick = { onItemLongClick(item) },
+                    corner = 0.dp
+                )
+            }
+        }
+    }
+}
+
+/** Collections page: "On this device" folders + "Other Collections" tiles. */
+@Composable
+private fun CollectionsPage(
+    mediaItems: List<MediaItem>,
+    onOpenFolder: (String) -> Unit,
+    onShowPhotos: () -> Unit,
+    onShowVideos: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val folders = remember(mediaItems) {
+        mediaItems.groupBy { it.folderName }
+            .map { (name, list) -> name to list.sortedByDescending { it.dateAdded } }
+            .sortedByDescending { (_, list) -> list.firstOrNull()?.dateAdded ?: 0L }
+    }
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "On this device",
+                    fontSize = 19.sp,
+                    color = Color(0xFFE3E3E3),
+                    modifier = Modifier.weight(1f)
+                )
+                Text(text = "${folders.size}", fontSize = 14.sp, color = Color(0xFFC4C7C5))
+            }
+        }
+        item {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(folders, key = { it.first }) { (name, list) ->
+                    val cover = list.firstOrNull()
+                    Box(
+                        modifier = Modifier
+                            .size(width = 120.dp, height = 150.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xFF1E1E1E))
+                            .clickable { onOpenFolder(name) }
+                    ) {
+                        if (cover != null) {
+                            if (cover.isVideo) {
+                                VideoThumbnailImage(
+                                    item = cover,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(LocalContext.current)
+                                        .data(cover.uri)
+                                        .size(300, 300)
+                                        .crossfade(true)
+                                        .build(),
+                                    contentDescription = name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
+                                    )
+                                )
+                        )
+                        Text(
+                            text = name,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(12.dp)
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            Text(
+                text = "Other Collections",
+                fontSize = 19.sp,
+                color = Color(0xFFE3E3E3),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 28.dp, bottom = 14.dp)
+            )
+        }
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                CollectionTile(
+                    icon = Icons.Filled.PhotoLibrary,
+                    label = "Photos",
+                    onClick = onShowPhotos,
+                    modifier = Modifier.weight(1f)
+                )
+                CollectionTile(
+                    icon = Icons.Filled.PlayArrow,
+                    label = "Videos",
+                    onClick = onShowVideos,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollectionTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF1E1E1E))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE3E3E3))
+        Text(text = label, fontSize = 16.sp, color = Color(0xFFE3E3E3))
+    }
+}
+
+/** Floating-style pill navigation: Photos | Collections | Create (opens the camera). */
+@Composable
+private fun GalleryBottomPill(
+    page: GalleryPage,
+    onPage: (GalleryPage) -> Unit,
+    onCreate: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(40.dp))
+                .background(Color(0xFF1E1E1E))
+                .padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            val items = listOf(
+                Triple(GalleryPage.PHOTOS, "Photos", Icons.Filled.PhotoLibrary),
+                Triple(GalleryPage.COLLECTIONS, "Collections", Icons.Filled.Collections)
+            )
+            items.forEach { (target, label, icon) ->
+                val selected = page == target
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(if (selected) Color(0xFF3C3C3C) else Color.Transparent)
+                        .clickable { onPage(target) }
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (selected) {
+                        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
+                    }
+                    Text(text = label, fontSize = 16.sp, color = Color(0xFFE3E3E3))
+                }
+            }
+            Text(
+                text = "Create",
+                fontSize = 16.sp,
+                color = Color(0xFFE3E3E3),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(30.dp))
+                    .clickable(onClick = onCreate)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
             )
         }
     }

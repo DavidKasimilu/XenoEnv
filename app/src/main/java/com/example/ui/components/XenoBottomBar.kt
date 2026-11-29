@@ -79,7 +79,7 @@ fun XenoBottomBar(
         modifier = modifier
             .testTag("xeno_bottom_bar"),
         windowInsets = NavigationBarDefaults.windowInsets,
-        containerColor = Color(0xFF1E1E22),
+        containerColor = Color(0xFF1C1C1C),
         tonalElevation = 4.dp
     ) {
         items.forEach { item ->
@@ -89,7 +89,7 @@ fun XenoBottomBar(
                 onClick = { onTabSelected(item.tab) },
                 alwaysShowLabel = true,
                 colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = Color(0xFF38383E),
+                    indicatorColor = Color(0xFF3C3C3C),
                     selectedIconColor = Color.White,
                     unselectedIconColor = Color(0xFF9E9E9E),
                     selectedTextColor = Color.White,

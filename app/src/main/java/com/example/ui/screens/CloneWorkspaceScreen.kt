@@ -2073,6 +2073,7 @@ private fun injectWhatsAppWebSupportEngine(view: WebView?, phoneUiMode: Boolean 
     injectWhatsAppMobileStabilityAndNavHelper(view, phoneUiMode)
     injectWhatsAppLayoutPolish(view, phoneUiMode)
     injectWhatsAppFastAndSmoothHelper(view)
+    injectWhatsAppCallPlacer(view)
 }
 
 /**
@@ -2323,6 +2324,207 @@ private fun injectWhatsAppMobileStabilityAndNavHelper(view: WebView?, isPhoneUiM
 }
 
 /**
+ * Calling from the clone's WhatsApp: a green call button on the chat list opens a "New call" sheet.
+ * Type a number (with country code) and choose Voice or Video: the chat for that number is opened
+ * and the real WhatsApp Web call button is pressed for you, so the call is placed (and handled by the
+ * native audio bridge) exactly like a call started from inside a chat.
+ * Also adds a few phone-friendly polish rules (smooth list scrolling, no tap flash, 16px compose text).
+ */
+private fun injectWhatsAppCallPlacer(view: WebView?) {
+    val js = """
+        (function() {
+            try {
+                if (window.__xenoWaCallPlacerInstalled) return;
+                window.__xenoWaCallPlacerInstalled = true;
+
+                var PENDING_KEY = '__xenoPendingWaCall';
+
+                // ---- Polish ----
+                if (document.head && !document.getElementById('xeno-wa-polish2-style')) {
+                    var ps = document.createElement('style');
+                    ps.id = 'xeno-wa-polish2-style';
+                    ps.textContent =
+                        'html.xeno-wa-phone-ui * { -webkit-tap-highlight-color: transparent !important; } ' +
+                        'html.xeno-wa-phone-ui #pane-side { overscroll-behavior: contain !important; -webkit-overflow-scrolling: touch !important; } ' +
+                        'html.xeno-wa-phone-ui #main footer [contenteditable="true"] { font-size: 16px !important; } ' +
+                        'html.xeno-wa-phone-ui ::-webkit-scrollbar { width: 0 !important; height: 0 !important; }';
+                    document.head.appendChild(ps);
+                }
+
+                function digitsOnly(v) { return String(v || '').replace(/[^0-9]/g, ''); }
+
+                function toast(msg) {
+                    try {
+                        var t = document.createElement('div');
+                        t.textContent = msg;
+                        t.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#233138;color:#e9edef;padding:10px 16px;border-radius:12px;font:14px sans-serif;z-index:2147483600;max-width:80vw;text-align:center;';
+                        document.body.appendChild(t);
+                        setTimeout(function() { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
+                    } catch (e) {}
+                }
+
+                // ---- Place a call: open the chat for the number, then press the real call button ----
+                window.__xenoPlaceWhatsAppCall = function(number, isVideo) {
+                    var d = digitsOnly(number);
+                    if (d.length < 7) {
+                        toast('Enter the number with country code, e.g. 254712345678');
+                        return false;
+                    }
+                    try {
+                        sessionStorage.setItem(PENDING_KEY, JSON.stringify({ d: d, v: !!isVideo, t: Date.now() }));
+                    } catch (e) {}
+                    try {
+                        if (window.XenoCallBridge && typeof window.XenoCallBridge.requestNativeCallPermissions === 'function') {
+                            window.XenoCallBridge.requestNativeCallPermissions(true, !!isVideo);
+                        }
+                    } catch (e) {}
+                    window.location.href = 'https://web.whatsapp.com/send?phone=' + d;
+                    return true;
+                };
+
+                function iconOf(el) {
+                    var own = el.getAttribute && el.getAttribute('data-icon');
+                    if (own) return own.toLowerCase();
+                    var inner = el.querySelector ? el.querySelector('[data-icon]') : null;
+                    return inner ? (inner.getAttribute('data-icon') || '').toLowerCase() : '';
+                }
+                function labelOf(el) {
+                    return (((el.getAttribute && el.getAttribute('aria-label')) || '') + ' ' + ((el.getAttribute && el.getAttribute('title')) || '')).toLowerCase();
+                }
+                function clickEl(el) {
+                    try {
+                        var opts = { bubbles: true, cancelable: true, view: window };
+                        el.dispatchEvent(new MouseEvent('mousedown', opts));
+                        el.dispatchEvent(new MouseEvent('mouseup', opts));
+                        el.click();
+                    } catch (e) {}
+                }
+
+                function findCallButton(video) {
+                    var hdr = document.querySelector('#main header');
+                    if (!hdr) return null;
+                    var els = hdr.querySelectorAll('button, [role="button"]');
+                    var generic = null;
+                    for (var i = 0; i < els.length; i++) {
+                        var el = els[i];
+                        var icon = iconOf(el);
+                        var label = labelOf(el);
+                        var isVideoBtn = icon.indexOf('video') !== -1 || label.indexOf('video') !== -1;
+                        var isEnd = icon.indexOf('end') !== -1 || label.indexOf('end call') !== -1;
+                        if (isEnd) continue;
+                        if (video && isVideoBtn) return { el: el, menu: false };
+                        if (!video && !isVideoBtn && (icon.indexOf('voice') !== -1 || label.indexOf('voice') !== -1 || label.indexOf('audio call') !== -1)) {
+                            return { el: el, menu: false };
+                        }
+                        if (!isVideoBtn && (icon.indexOf('call') !== -1 || label.trim() === 'call' || icon.indexOf('phone') !== -1)) {
+                            generic = { el: el, menu: true };
+                        }
+                    }
+                    return generic;
+                }
+
+                function pickFromCallMenu(video) {
+                    var items = document.querySelectorAll('[role="menu"] li, [role="menuitem"], [role="dialog"] button, [data-animate-dropdown-item="true"]');
+                    for (var i = 0; i < items.length; i++) {
+                        var txt = ((items[i].textContent || '') + ' ' + labelOf(items[i])).toLowerCase();
+                        if (video && txt.indexOf('video') !== -1) { clickEl(items[i]); return true; }
+                        if (!video && txt.indexOf('voice') !== -1) { clickEl(items[i]); return true; }
+                    }
+                    return false;
+                }
+
+                function runPendingCall() {
+                    var raw = null;
+                    try { raw = sessionStorage.getItem(PENDING_KEY); } catch (e) {}
+                    if (!raw) return;
+                    var p = null;
+                    try { p = JSON.parse(raw); } catch (e) {}
+                    if (!p || (Date.now() - p.t) > 60000) {
+                        try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {}
+                        return;
+                    }
+                    var found = findCallButton(!!p.v);
+                    if (!found) return;
+                    try { sessionStorage.removeItem(PENDING_KEY); } catch (e) {}
+                    setTimeout(function() {
+                        clickEl(found.el);
+                        if (found.menu) {
+                            var tries = 0;
+                            var menuTimer = setInterval(function() {
+                                tries++;
+                                if (pickFromCallMenu(!!p.v) || tries > 10) clearInterval(menuTimer);
+                            }, 250);
+                        }
+                    }, 700);
+                }
+                setInterval(runPendingCall, 800);
+
+                // ---- "New call" sheet ----
+                function closeDialog() {
+                    var d = document.getElementById('xeno-wa-call-dialog');
+                    if (d) d.style.display = 'none';
+                }
+                function openDialog() {
+                    var d = document.getElementById('xeno-wa-call-dialog');
+                    if (!d) {
+                        d = document.createElement('div');
+                        d.id = 'xeno-wa-call-dialog';
+                        d.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;background:rgba(0,0,0,0.6);display:none;align-items:flex-end;justify-content:center;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;';
+                        d.innerHTML =
+                            '<div id="xeno-wa-call-sheet" style="width:100%;max-width:480px;background:#202c33;border-radius:24px 24px 0 0;padding:22px 20px 26px 20px;box-sizing:border-box;color:#e9edef;">' +
+                            '<div style="font-size:19px;font-weight:600;margin-bottom:4px;">New call</div>' +
+                            '<div style="font-size:13px;color:#8696a0;margin-bottom:16px;">Enter the number with country code, e.g. 254712345678</div>' +
+                            '<input id="xeno-wa-call-input" type="tel" inputmode="tel" autocomplete="off" placeholder="Phone number" style="width:100%;box-sizing:border-box;padding:14px 16px;border-radius:14px;border:1px solid #2a3942;background:#111b21;color:#e9edef;font-size:17px;outline:none;">' +
+                            '<div style="display:flex;gap:12px;margin-top:18px;">' +
+                            '<button id="xeno-wa-call-voice" style="flex:1;padding:14px 0;border:none;border-radius:28px;background:#00a884;color:#08171c;font-size:16px;font-weight:600;">Voice call</button>' +
+                            '<button id="xeno-wa-call-video" style="flex:1;padding:14px 0;border:none;border-radius:28px;background:#2a3942;color:#e9edef;font-size:16px;font-weight:600;">Video call</button>' +
+                            '</div>' +
+                            '<button id="xeno-wa-call-cancel" style="width:100%;margin-top:12px;padding:12px 0;border:none;background:transparent;color:#8696a0;font-size:15px;">Cancel</button>' +
+                            '</div>';
+                        document.body.appendChild(d);
+                        d.addEventListener('click', function(ev) { if (ev.target === d) closeDialog(); });
+                        document.getElementById('xeno-wa-call-cancel').addEventListener('click', closeDialog);
+                        document.getElementById('xeno-wa-call-voice').addEventListener('click', function() {
+                            var v = document.getElementById('xeno-wa-call-input').value;
+                            if (window.__xenoPlaceWhatsAppCall(v, false)) closeDialog();
+                        });
+                        document.getElementById('xeno-wa-call-video').addEventListener('click', function() {
+                            var v = document.getElementById('xeno-wa-call-input').value;
+                            if (window.__xenoPlaceWhatsAppCall(v, true)) closeDialog();
+                        });
+                    }
+                    d.style.display = 'flex';
+                    var inp = document.getElementById('xeno-wa-call-input');
+                    if (inp) { setTimeout(function() { try { inp.focus(); } catch (e) {} }, 120); }
+                }
+                window.__xenoOpenWhatsAppCallDialog = openDialog;
+
+                // ---- Green call button on the chat list (phone layout, no chat open) ----
+                function ensureFab() {
+                    var fab = document.getElementById('xeno-wa-call-fab');
+                    var show = !!window.__xenoWaPhoneMode &&
+                        !!document.getElementById('pane-side') &&
+                        !document.documentElement.classList.contains('xeno-wa-chat-open');
+                    if (!fab && show && document.body) {
+                        fab = document.createElement('button');
+                        fab.id = 'xeno-wa-call-fab';
+                        fab.setAttribute('aria-label', 'New call');
+                        fab.style.cssText = 'position:fixed;right:18px;bottom:22px;width:58px;height:58px;border-radius:18px;border:none;background:#00a884;color:#08171c;display:none;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,0.45);z-index:2147482000;padding:0;';
+                        fab.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="#08171c"><path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 011 1V20a1 1 0 01-1 1C10.61 21 3 13.39 3 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1.02l-2.2 2.2z"/></svg>';
+                        fab.addEventListener('click', openDialog);
+                        document.body.appendChild(fab);
+                    }
+                    if (fab) fab.style.display = show ? 'flex' : 'none';
+                }
+                setInterval(ensureFab, 800);
+                ensureFab();
+            } catch (e) {}
+        })();
+    """.trimIndent()
+    view?.evaluateJavascript(js, null)
+}
+
+/**
  * Layout polish for the phone-style WhatsApp: consistent header icon sizes / touch targets and
  * no "Get WhatsApp for Windows" banner. Only touches icon sizing and that banner.
  */
@@ -2453,12 +2655,20 @@ private fun injectWhatsAppFastAndSmoothHelper(view: WebView?) {
  * in-place without reloading or interrupting the active Instagram session.
  */
 private fun injectInstagramReelsAndScrollHelper(view: WebView?) {
+    // Same lean approach as the Facebook helper: the browser's native touch scrolling and CSS
+    // scroll-snap do the work. The old version replayed every swipe with its own requestAnimationFrame
+    // snapper, forced scroll-snap on Instagram's containers and re-scanned the whole page on every
+    // DOM change, which is what made reels stutter. This one only plays / pauses videos.
     val js = """
         (function() {
             try {
-                // 1. Passive wheel listener optimization ONLY (never force touchstart/touchmove passive on Instagram so React Reels swipe gestures work natively)
-                if (!window.__xenoIgPassivePatched) {
-                    window.__xenoIgPassivePatched = true;
+                // 1. Environment: keep the page "visible" so reels never throttle, passive wheel only
+                if (!window.__xenoIgEnvPatched) {
+                    window.__xenoIgEnvPatched = true;
+                    try {
+                        Object.defineProperty(document, 'hidden', { get: function() { return false; }, configurable: true });
+                        Object.defineProperty(document, 'visibilityState', { get: function() { return 'visible'; }, configurable: true });
+                    } catch(e) {}
                     var origAddEventListener = EventTarget.prototype.addEventListener;
                     EventTarget.prototype.addEventListener = function(type, listener, options) {
                         if (type === 'wheel' || type === 'mousewheel') {
@@ -2478,205 +2688,27 @@ private fun injectInstagramReelsAndScrollHelper(view: WebView?) {
                     };
                 }
 
-                // 2. Strictly Reels Scroll Physics ONLY (zero layout, sizing, or visual changes to Instagram)
-                var styleId = 'xeno-ig-reels-smooth-style';
-                var existingStyle = document.getElementById(styleId);
-                var cleanScrollCss =
-                    'div[style*="scroll-snap"] { -webkit-overflow-scrolling: touch !important; overscroll-behavior-y: contain !important; } ' +
-                    'div[style*="scroll-snap-type"] > div { scroll-snap-stop: always !important; }';
-                if (!existingStyle && document.head) {
+                // 2. Light smooth-scroll CSS (no layout changes, no forced snap)
+                var styleId = 'xeno-ig-video-smooth-style';
+                var oldStyle = document.getElementById('xeno-ig-reels-smooth-style');
+                if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
+                if (!document.getElementById(styleId) && document.head) {
                     var st = document.createElement('style');
                     st.id = styleId;
-                    st.textContent = cleanScrollCss;
+                    st.textContent =
+                        'html, body { -webkit-tap-highlight-color: transparent !important; } ' +
+                        'div[style*="scroll-snap"] { -webkit-overflow-scrolling: touch !important; overscroll-behavior-y: contain !important; } ' +
+                        'video { backface-visibility: hidden; -webkit-backface-visibility: hidden; } ' +
+                        '::-webkit-scrollbar { width: 0px !important; height: 0px !important; display: none !important; }';
                     document.head.appendChild(st);
-                } else if (existingStyle && existingStyle.textContent !== cleanScrollCss) {
-                    existingStyle.textContent = cleanScrollCss;
                 }
 
-                // 3. Locate the active Reels scroll container and apply native momentum & snap-stop without touching layout
-                function isOnReelsRoute() {
-                    var p = (window.location.pathname || '').toLowerCase();
-                    return p.indexOf('/reels') === 0 || p.indexOf('/reel/') === 0;
-                }
-
-                function findReelsScrollContainer(startEl) {
-                    var el = startEl;
-                    while (el && el !== document.body && el !== document.documentElement) {
-                        if (el.nodeType === 1) {
-                            var sh = el.scrollHeight || 0;
-                            var ch = el.clientHeight || 0;
-                            if (sh > ch + 80 && ch >= window.innerHeight * 0.6) {
-                                var cs = window.getComputedStyle(el);
-                                var oy = cs ? cs.overflowY : '';
-                                var snap = cs ? (cs.scrollSnapType || '') : '';
-                                if (oy === 'scroll' || oy === 'auto' || snap.indexOf('y') !== -1 || snap.indexOf('mandatory') !== -1) {
-                                    return el;
-                                }
-                            }
-                        }
-                        el = el.parentElement;
-                    }
-                    var snapDiv = document.querySelector('div[style*="scroll-snap"]');
-                    if (snapDiv && snapDiv.scrollHeight > snapDiv.clientHeight + 40) return snapDiv;
-                    return null;
-                }
-
-                function tuneReelsScrollContainers() {
-                    if (!isOnReelsRoute()) return;
-                    var vids = document.querySelectorAll('video');
-                    for (var i = 0; i < vids.length; i++) {
-                        var sc = findReelsScrollContainer(vids[i]);
-                        if (sc && !sc.__xenoReelsScrollTuned) {
-                            sc.__xenoReelsScrollTuned = true;
-                            sc.style.webkitOverflowScrolling = 'touch';
-                            sc.style.overscrollBehaviorY = 'contain';
-                            var cs = window.getComputedStyle(sc);
-                            if (!cs.scrollSnapType || cs.scrollSnapType === 'none') {
-                                sc.style.scrollSnapType = 'y mandatory';
-                            }
-                        }
-                        if (sc && sc.children) {
-                            for (var c = 0; c < sc.children.length; c++) {
-                                var child = sc.children[c];
-                                if (child && child.style && child.style.scrollSnapStop !== 'always') {
-                                    child.style.scrollSnapStop = 'always';
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 4. Fast, Native-App-Like Reels Vertical Flick Snapper + Scroll Activity Tracker
-                if (!window.__xenoIgReelsSwipeInstalled) {
-                    window.__xenoIgReelsSwipeInstalled = true;
-                    window.__xenoIgIsScrolling = false;
-                    var scrollIdleTimer = null;
-                    var markScrolling = function() {
-                        window.__xenoIgIsScrolling = true;
-                        if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
-                        scrollIdleTimer = setTimeout(function() {
-                            window.__xenoIgIsScrolling = false;
-                            if (window.__xenoIgFlushPendingPlay) {
-                                window.__xenoIgFlushPendingPlay();
-                            }
-                        }, 90);
-                    };
-
-                    window.addEventListener('scroll', markScrolling, { capture: true, passive: true });
-
-                    var touchStartY = 0;
-                    var touchStartX = 0;
-                    var touchStartTime = 0;
-                    var activeScroller = null;
-
-                    document.addEventListener('touchstart', function(e) {
-                        if (!IG_REELS_PERF_TWEAKS_ENABLED || !isOnReelsRoute() || !e.touches || e.touches.length !== 1) {
-                            activeScroller = null;
-                            return;
-                        }
-                        var t = e.touches[0];
-                        touchStartY = t.clientY;
-                        touchStartX = t.clientX;
-                        touchStartTime = performance.now();
-                        activeScroller = findReelsScrollContainer(e.target);
-                    }, { capture: true, passive: true });
-
-                    document.addEventListener('touchmove', function(e) {
-                        if (IG_REELS_PERF_TWEAKS_ENABLED && isOnReelsRoute()) {
-                            markScrolling();
-                        }
-                    }, { capture: true, passive: true });
-
-                    document.addEventListener('touchend', function(e) {
-                        if (!IG_REELS_PERF_TWEAKS_ENABLED || !isOnReelsRoute() || !e.changedTouches || e.changedTouches.length !== 1) return;
-                        var t = e.changedTouches[0];
-                        var dy = touchStartY - t.clientY;
-                        var dx = touchStartX - t.clientX;
-                        var dt = Math.max(1, performance.now() - touchStartTime);
-                        var absDy = Math.abs(dy);
-                        var absDx = Math.abs(dx);
-                        var vy = absDy / dt; // px per ms
-
-                        // Only assist clear vertical flick gestures (never interfere with taps or horizontal gestures)
-                        if (absDy >= 30 && absDy > absDx * 1.5 && (vy >= 0.32 || absDy >= window.innerHeight * 0.16)) {
-                            var dir = dy > 0 ? 1 : -1;
-                            var sc = activeScroller || findReelsScrollContainer(e.target);
-                            if (sc) {
-                                // Skip programmatic snap entirely if container or any ancestor already has CSS scroll-snap-type other than 'none'
-                                var hasNativeSnap = false;
-                                var curr = sc;
-                                while (curr && curr !== document.body && curr !== document.documentElement) {
-                                    var cs = window.getComputedStyle(curr);
-                                    if (cs && cs.scrollSnapType && cs.scrollSnapType !== 'none' && cs.scrollSnapType !== '') {
-                                        hasNativeSnap = true;
-                                        break;
-                                    }
-                                    curr = curr.parentElement;
-                                }
-                                if (hasNativeSnap) {
-                                    markScrolling();
-                                    return;
-                                }
-
-                                // Read layout values (clientHeight, scrollTop) only inside requestAnimationFrame, never synchronously in touch handlers.
-                                // Never call scrollTo while container is still moving from native fling (compare scrollTop across two animation frames).
-                                requestAnimationFrame(function() {
-                                    var initialScrollTop = sc.scrollTop;
-                                    requestAnimationFrame(function() {
-                                        var currentScrollTop = sc.scrollTop;
-                                        if (Math.abs(currentScrollTop - initialScrollTop) > 1.0) {
-                                            return; // still moving from native fling
-                                        }
-                                        var pageH = sc.clientHeight;
-                                        if (pageH > 200) {
-                                            var baseIndex = Math.round(currentScrollTop / pageH);
-                                            var targetIndex = Math.max(0, baseIndex + dir);
-                                            var targetTop = targetIndex * pageH;
-                                            if (Math.abs(currentScrollTop - targetTop) > 12 &&
-                                                ((dir > 0 && currentScrollTop < targetTop - pageH * 0.45) ||
-                                                 (dir < 0 && currentScrollTop > targetTop + pageH * 0.45))) {
-                                                sc.scrollTo({ top: targetTop, behavior: 'smooth' });
-                                            }
-                                        }
-                                    });
-                                });
-                            }
-                        }
-                        markScrolling();
-                    }, { capture: true, passive: true });
-                }
-
-                // 5. Reels Video Inline Playback, Preload & Debounced Viewport Optimizer (avoids codec start/stop mid-swipe)
+                // 3. Reels / feed video playback: play the one in view, pause the ones fully out of view
                 if (!window.__xenoIgVideoHelper) {
                     window.__xenoIgVideoHelper = {
                         userPausedMap: new WeakMap(),
                         observedVideos: new WeakSet(),
-                        observer: null,
-                        pendingPlayVid: null
-                    };
-
-                    window.__xenoIgFlushPendingPlay = function() {
-                        var vid = window.__xenoIgVideoHelper.pendingPlayVid;
-                        if (!vid || !vid.isConnected) return;
-                        // Pause any other playing videos off-screen once scroll settles
-                        var allVids = document.querySelectorAll('video');
-                        for (var i = 0; i < allVids.length; i++) {
-                            var other = allVids[i];
-                            if (other !== vid && !other.paused) {
-                                try { other.pause(); } catch(e) {}
-                            }
-                        }
-                        if (vid.paused && !window.__xenoIgVideoHelper.userPausedMap.get(vid)) {
-                            var playPromise = vid.play();
-                            if (playPromise && typeof playPromise.catch === 'function') {
-                                playPromise.catch(function() {
-                                    if (!vid.muted) {
-                                        vid.muted = true;
-                                        vid.play().catch(function(){});
-                                    }
-                                });
-                            }
-                        }
+                        observer: null
                     };
 
                     if ('IntersectionObserver' in window) {
@@ -2684,63 +2716,60 @@ private fun injectInstagramReelsAndScrollHelper(view: WebView?) {
                             entries.forEach(function(entry) {
                                 var vid = entry.target;
                                 if (!vid || vid.tagName !== 'VIDEO') return;
-                                if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
+                                if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
                                     vid.preload = 'auto';
-                                    // Pre-buffer next 2 Reel videos for instant swipe playback
-                                    try {
-                                        var allVids = Array.prototype.slice.call(document.querySelectorAll('video'));
-                                        var idx = allVids.indexOf(vid);
-                                        if (idx >= 0) {
-                                            if (idx + 1 < allVids.length) allVids[idx + 1].preload = 'auto';
-                                            if (idx + 2 < allVids.length) allVids[idx + 2].preload = 'auto';
+                                    if (vid.paused && !window.__xenoIgVideoHelper.userPausedMap.get(vid)) {
+                                        var playPromise = vid.play();
+                                        if (playPromise && typeof playPromise.catch === 'function') {
+                                            playPromise.catch(function() {
+                                                if (!vid.muted) {
+                                                    vid.muted = true;
+                                                    vid.play().catch(function(){});
+                                                }
+                                            });
                                         }
-                                    } catch(e) {}
-
-                                    window.__xenoIgVideoHelper.pendingPlayVid = vid;
-                                    if (!window.__xenoIgIsScrolling) {
-                                        window.__xenoIgFlushPendingPlay();
                                     }
-                                } else if (!entry.isIntersecting || entry.intersectionRatio < 0.15) {
-                                    if (!window.__xenoIgIsScrolling && !vid.paused) {
+                                } else if (!entry.isIntersecting && entry.intersectionRatio <= 0.05) {
+                                    // Only pause videos that are completely off-screen so swipes never stutter
+                                    if (!vid.paused) {
                                         try { vid.pause(); } catch(e) {}
                                     }
                                 }
                             });
-                        }, { threshold: [0.0, 0.15, 0.55, 0.85] });
+                        }, { threshold: [0.0, 0.05, 0.65] });
                     }
                 }
 
                 function optimizeInstagramVideos() {
-                    tuneReelsScrollContainers();
                     var videos = document.querySelectorAll('video');
                     for (var i = 0; i < videos.length; i++) {
                         var v = videos[i];
-                        if (!v.hasAttribute('playsinline')) v.setAttribute('playsinline', 'true');
-                        if (!v.hasAttribute('webkit-playsinline')) v.setAttribute('webkit-playsinline', 'true');
+                        if (window.__xenoIgVideoHelper.observedVideos.has(v)) continue;
+                        window.__xenoIgVideoHelper.observedVideos.add(v);
+
+                        if (!v.hasAttribute('playsinline')) v.setAttribute('playsinline', '');
+                        if (!v.hasAttribute('webkit-playsinline')) v.setAttribute('webkit-playsinline', '');
                         v.playsInline = true;
                         if (!v.preload || v.preload === 'none' || v.preload === 'metadata') {
                             v.preload = 'auto';
                         }
 
-                        if (!window.__xenoIgVideoHelper.observedVideos.has(v)) {
-                            window.__xenoIgVideoHelper.observedVideos.add(v);
-                            v.addEventListener('click', function() {
-                                var self = this;
-                                setTimeout(function() {
-                                    window.__xenoIgVideoHelper.userPausedMap.set(self, self.paused);
-                                }, 80);
-                            }, { passive: true });
+                        v.addEventListener('click', function() {
+                            var self = this;
+                            setTimeout(function() {
+                                window.__xenoIgVideoHelper.userPausedMap.set(self, self.paused);
+                            }, 100);
+                        }, { passive: true });
 
-                            v.addEventListener('stalled', function() {
-                                var self = this;
-                                if (!window.__xenoIgIsScrolling && !self.paused && self.readyState >= 2) {
-                                    self.play().catch(function(){});
-                                }
-                            }, { passive: true });
-
-                            if (window.__xenoIgVideoHelper.observer) {
-                                window.__xenoIgVideoHelper.observer.observe(v);
+                        v.addEventListener('stalled', function() {
+                            var self = this;
+                            if (!self.paused && self.readyState >= 2) {
+                                self.play().catch(function(){});
                             }
+                        }, { passive: true });
+
+                        if (window.__xenoIgVideoHelper.observer) {
+                            window.__xenoIgVideoHelper.observer.observe(v);
                         }
                     }
                 }
@@ -2750,16 +2779,11 @@ private fun injectInstagramReelsAndScrollHelper(view: WebView?) {
                 if (!window.__xenoIgMutationObserver && window.MutationObserver && document.body) {
                     var throttleTimer = null;
                     window.__xenoIgMutationObserver = new MutationObserver(function() {
-                        if (window.__xenoIgIsScrolling) return;
                         if (throttleTimer) return;
                         throttleTimer = setTimeout(function() {
                             throttleTimer = null;
-                            if (!window.__xenoIgIsScrolling) {
-                                requestAnimationFrame(function() {
-                                    optimizeInstagramVideos();
-                                });
-                            }
-                        }, 350);
+                            optimizeInstagramVideos();
+                        }, 260);
                     });
                     window.__xenoIgMutationObserver.observe(document.body, {
                         childList: true,

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -69,6 +70,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.telecom.CallPhase
 import com.example.telecom.OngoingCallHelper
 import com.example.telecom.TelecomHelper
+import com.example.ui.components.CallAvatar
+import com.example.ui.components.CallBottomPanel
+import com.example.ui.components.CallHeader
+import com.example.ui.components.CallPill
+import com.example.ui.components.CallPillButton
+import com.example.ui.components.CallUi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,339 +167,185 @@ fun ActiveCallScreen(
         onEndCall(finalDuration)
     }
 
+    val simCarrier: String = remember(callSession.carrierName, context) {
+        callSession.carrierName?.takeIf { it.isNotBlank() }
+            ?: TelecomHelper.getAvailableSimCards(context).firstOrNull()?.carrierName
+            ?: "SIM"
+    }
+    val statusText = when {
+        isIncomingRinging -> "Incoming call"
+        callSession.phase == CallPhase.HOLDING -> "On hold"
+        isCallConnected -> callSession.formattedDuration
+        else -> "Calling\u2026"
+    }
+    val numberText = displayPhoneNumber.takeIf { it.isNotBlank() && it != displayContactName }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF161616))
-            .systemBarsPadding()
+            .background(CallUi.Background)
             .testTag("active_call_screen")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            // 1. Top Section: Status, Contact Name, Subtitle (Screenshots 2 & 4)
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top: status/timer, name, SIM + number, big avatar (Google Phone layout)
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(top = 16.dp)
-            ) {
-                // "Calling via Airtel"
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    val statusPrefix = when {
-                        isIncomingRinging -> "Incoming call via "
-                        isCallConnected -> "Connected via "
-                        else -> "Calling via "
-                    }
-                    Text(
-                        text = statusPrefix,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 15.sp,
-                            color = Color(0xFFE0E0E0),
-                            fontWeight = FontWeight.Normal
-                        )
-                    )
-                    val simCarrier: String = remember(callSession.carrierName, context) {
-                        callSession.carrierName?.takeIf { it.isNotBlank() }
-                            ?: TelecomHelper.getAvailableSimCards(context).firstOrNull()?.carrierName
-                            ?: "SIM"
-                    }
-                    Text(
-                        text = simCarrier,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 15.sp,
-                            color = Color(0xFF66BB6A),
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Contact Name
-                Text(
-                    text = displayContactName,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = Color.White
-                    ),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Subtitle: Mobile + phone number
-                Text(
-                    text = "Mobile $displayPhoneNumber",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp,
-                        color = Color(0xFFAAAAAA)
-                    ),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-
-                if (isCallConnected) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = callSession.formattedDuration,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            color = Color(0xFF81C784),
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-            }
-
-            // 2. Center Caller Avatar inside smooth CircleShape
-            Box(
-                modifier = Modifier
-                    .size(175.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF333333)),
-                contentAlignment = Alignment.Center
-            ) {
-                // If there's an initial, display large initial on colored gradient or styled background
-                val initial = displayContactName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "C"
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFF8D6E63)), // Warm earthy Mona-Lisa tone
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = initial,
-                        fontSize = 72.sp,
-                        fontWeight = FontWeight.Light,
-                        color = Color.White
-                    )
-                }
-            }
-
-            // 3. Bottom Controls Area
-            Column(
-                modifier = Modifier.fillMaxWidth(),
+                    .statusBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Spacer(modifier = Modifier.height(48.dp))
+                CallHeader(
+                    status = statusText,
+                    name = displayContactName,
+                    carrier = simCarrier,
+                    number = numberText
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                CallAvatar(name = displayContactName, size = 136.dp)
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            // Bottom control panel
+            CallBottomPanel {
                 if (isIncomingRinging) {
-                    // Incoming call controls
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 24.dp),
+                            .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Decline
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFEF5350))
-                                    .clickable { handleDecline() }
-                                    .testTag("decline_call_button"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.CallEnd,
-                                    contentDescription = "Decline",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
+                            CallPill(
+                                color = CallUi.EndRed,
+                                icon = Icons.Filled.CallEnd,
+                                description = "Decline",
+                                width = 140.dp,
+                                modifier = Modifier.testTag("decline_call_button")
+                            ) { handleDecline() }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Decline",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                            Text(text = "Decline", color = CallUi.TextSecondary, fontSize = 13.sp)
                         }
-
-                        // Answer
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF4CAF50))
-                                    .clickable { handleAnswer() }
-                                    .testTag("answer_call_button"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Call,
-                                    contentDescription = "Answer",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
+                            CallPill(
+                                color = CallUi.AnswerGreen,
+                                icon = Icons.Filled.Call,
+                                description = "Answer",
+                                width = 140.dp,
+                                modifier = Modifier.testTag("answer_call_button")
+                            ) { handleAnswer() }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Answer",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                            Text(text = "Answer", color = CallUi.TextSecondary, fontSize = 13.sp)
                         }
                     }
                 } else {
-                    // Expanded "More" Card (Screenshot 2)
                     AnimatedVisibility(
                         visible = showMoreSheet,
                         enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
                         exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = Color(0xFF282828),
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 16.dp)
+                                .padding(bottom = 14.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 12.dp, horizontal = 16.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                // Header: "More" and close "X"
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                Text(
+                                    text = "More",
+                                    color = Color.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(start = 6.dp)
+                                )
+                                IconButton(
+                                    onClick = { showMoreSheet = false },
+                                    modifier = Modifier.size(32.dp)
                                 ) {
-                                    Text(
-                                        text = "More",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White,
-                                            fontSize = 17.sp
-                                        )
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Close More",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    IconButton(
-                                        onClick = { showMoreSheet = false },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Close,
-                                            contentDescription = "Close More",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
                                 }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                // Action 1: Add call
-                                MoreSheetItem(
-                                    icon = Icons.Filled.Add,
-                                    label = "Add call",
-                                    onClick = {
-                                        showMoreSheet = false
-                                        showDialpadSheet = true
-                                    }
-                                )
-
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                // Action 2: Change SIM
-                                MoreSheetItem(
-                                    icon = Icons.Filled.SimCard,
-                                    label = "Change SIM",
-                                    onClick = {
-                                        showMoreSheet = false
-                                        android.widget.Toast.makeText(context, "SIM swapped to Secondary SIM", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                // Action 3: Record
-                                MoreSheetItem(
-                                    icon = Icons.Filled.RadioButtonChecked,
-                                    label = "Record",
-                                    onClick = {
-                                        showMoreSheet = false
-                                        android.widget.Toast.makeText(context, "Call recording started", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                )
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            MoreSheetItem(
+                                icon = Icons.Filled.Add,
+                                label = "Add call",
+                                onClick = {
+                                    showMoreSheet = false
+                                    showDialpadSheet = true
+                                }
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            MoreSheetItem(
+                                icon = Icons.Filled.SimCard,
+                                label = "Change SIM",
+                                onClick = {
+                                    showMoreSheet = false
+                                    android.widget.Toast.makeText(context, "SIM swapped to Secondary SIM", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            MoreSheetItem(
+                                icon = Icons.Filled.RadioButtonChecked,
+                                label = "Record",
+                                onClick = {
+                                    showMoreSheet = false
+                                    android.widget.Toast.makeText(context, "Call recording started", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            )
                         }
                     }
 
-                    // 4 Control Action Buttons Row: Keypad, Mute, Speaker, More (Screenshots 2 & 4)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 20.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
                     ) {
-                        // 1. Keypad
-                        CallControlButton(
+                        CallPillButton(
                             icon = Icons.Filled.Dialpad,
                             label = "Keypad",
-                            isActive = false,
                             onClick = { showDialpadSheet = true }
                         )
-
-                        // 2. Mute
-                        CallControlButton(
+                        CallPillButton(
                             icon = if (callSession.isMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
                             label = "Mute",
-                            isActive = callSession.isMuted,
+                            active = callSession.isMuted,
                             onClick = { OngoingCallHelper.toggleMute(context) }
                         )
-
-                        // 3. Speaker
-                        CallControlButton(
+                        CallPillButton(
                             icon = Icons.Filled.VolumeUp,
                             label = "Speaker",
-                            isActive = callSession.isSpeakerOn,
+                            active = callSession.isSpeakerOn,
                             onClick = { OngoingCallHelper.toggleSpeaker(context) }
                         )
-
-                        // 4. More (highlighted rounded rectangle when open)
-                        CallControlButton(
+                        CallPillButton(
                             icon = Icons.Filled.MoreVert,
                             label = "More",
-                            isActive = showMoreSheet,
-                            isMoreButton = true,
+                            active = showMoreSheet,
                             onClick = { showMoreSheet = !showMoreSheet }
                         )
                     }
 
-                    // Wide coral/red pill "End Call" button (Screenshots 2 & 4)
-                    Box(
-                        modifier = Modifier
-                            .width(180.dp)
-                            .height(58.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFF28B82)) // Soft coral / red pill color
-                            .clickable { handleEndCall() }
-                            .testTag("end_call_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.CallEnd,
-                            contentDescription = "End Call",
-                            tint = Color.Black,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(18.dp))
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    CallPill(
+                        color = CallUi.EndRed,
+                        icon = Icons.Filled.CallEnd,
+                        description = "End Call",
+                        modifier = Modifier.testTag("end_call_button")
+                    ) { handleEndCall() }
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
             }
         }
@@ -548,55 +401,6 @@ fun ActiveCallScreen(
                     .testTag("ear_proximity_blackout_screen")
             )
         }
-    }
-}
-
-@Composable
-private fun CallControlButton(
-    icon: ImageVector,
-    label: String,
-    isActive: Boolean,
-    isMoreButton: Boolean = false,
-    onClick: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable { onClick() }
-    ) {
-        val containerShape = if (isMoreButton && isActive) RoundedCornerShape(16.dp) else CircleShape
-        val containerColor = if (isMoreButton && isActive) {
-            Color(0xFFE0E0E0) // Light grey background when active
-        } else if (isActive) {
-            Color(0xFF424242)
-        } else {
-            Color(0xFF262626)
-        }
-        val iconColor = if (isMoreButton && isActive) Color.Black else Color.White
-
-        Box(
-            modifier = Modifier
-                .size(width = if (isMoreButton && isActive) 64.dp else 56.dp, height = 56.dp)
-                .clip(containerShape)
-                .background(containerColor),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = iconColor,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 12.sp,
-                color = Color(0xFFCCCCCC)
-            )
-        )
     }
 }
 

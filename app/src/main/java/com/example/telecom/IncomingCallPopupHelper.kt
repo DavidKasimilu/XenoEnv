@@ -348,7 +348,8 @@ object IncomingCallPopupHelper {
             callerNumber = cleanNumber,
             useFullScreenIntent = isScreenOffOrLocked,
             suppressHeadsUp = suppressHeadsUp,
-            carrierNameOverride = carrierName
+            carrierNameOverride = carrierName,
+            isUpdate = true
         )
 
         Log.d("IncomingCallFlow", "Popup updated in place: number='$cleanNumber', name='$resolvedName', previousNumber='$existingNumber'")

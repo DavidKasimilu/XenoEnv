@@ -246,7 +246,7 @@ fun CallsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF121214))
+            .background(Color(0xFF1C1C1C))
             .testTag("calls_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -257,7 +257,7 @@ fun CallsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF232529)
+                    color = Color(0xFF2B2B2B)
                 ) {
                     Row(
                         modifier = Modifier
@@ -322,7 +322,7 @@ fun CallsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF232529)
+                    color = Color(0xFF2B2B2B)
                 ) {
                     Row(
                         modifier = Modifier
@@ -400,7 +400,7 @@ fun CallsScreen(
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable { onFilterChange(f) },
                             shape = RoundedCornerShape(20.dp),
-                            color = if (isSelected) Color(0xFF38383E) else Color(0xFF1E1E22)
+                            color = if (isSelected) Color(0xFF3C3C3C) else Color(0xFF1C1C1C)
                         ) {
                             Text(
                                 text = label,
@@ -589,7 +589,7 @@ fun CallsScreen(
                     Text("Cancel", color = Color(0xFFB0B0B4))
                 }
             },
-            containerColor = Color(0xFF232529)
+            containerColor = Color(0xFF2B2B2B)
         )
     }
 
@@ -719,7 +719,7 @@ private fun RecentsCallCard(
             .testTag("call_item_${entry.id}"),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) Color(0xFF2E2E36) else Color(0xFF1E1E22)
+            containerColor = if (isSelected) Color(0xFF2E2E36) else Color(0xFF1C1C1C)
         )
     ) {
         Column(
@@ -999,7 +999,7 @@ fun ContactHistoryView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF121214))
+            .background(Color(0xFF1C1C1C))
             .testTag("contact_history_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -1088,7 +1088,7 @@ fun ContactHistoryView(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E22))
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1C1C1C))
                         ) {
                             Row(
                                 modifier = Modifier

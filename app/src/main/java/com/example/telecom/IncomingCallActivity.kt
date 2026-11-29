@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,18 +16,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -41,15 +40,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.CallAvatar
+import com.example.ui.components.CallBottomPanel
+import com.example.ui.components.CallDtmfPad
+import com.example.ui.components.CallHeader
+import com.example.ui.components.CallPill
+import com.example.ui.components.CallPillButton
+import com.example.ui.components.CallUi
 import kotlinx.coroutines.delay
 
 /**
@@ -95,6 +96,8 @@ private fun CallScreen(onClose: () -> Unit) {
 
     val phase = session.phase
     var callWasSeen by remember { mutableStateOf(false) }
+    var showKeypad by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     val isRinging = phase == CallPhase.INCOMING_RINGING
     val isInCall = phase == CallPhase.ACTIVE || phase == CallPhase.HOLDING || phase == CallPhase.OUTGOING_DIALING
 
@@ -118,7 +121,14 @@ private fun CallScreen(onClose: () -> Unit) {
         ?.takeIf { it.isNotBlank() && it != number }
     val displayName = savedName ?: number.ifBlank { "Unknown caller" }
     val carrier = session.carrierName ?: popup?.carrierName
-    val initials = XenoNotificationHelper.extractInitials(savedName, number)
+
+    val statusText = when {
+        isRinging -> "Incoming call"
+        phase == CallPhase.OUTGOING_DIALING -> "Calling\u2026"
+        phase == CallPhase.HOLDING -> "On hold"
+        isInCall -> session.formattedDuration
+        else -> "Call ended"
+    }
 
     // While ringing, Back must not dismiss the call screen by accident
     BackHandler(enabled = isRinging) { }
@@ -127,191 +137,129 @@ private fun CallScreen(onClose: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF1B1B1B), Color(0xFF0E0E0E))
-                )
-            )
+            .background(CallUi.Background)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Text(
-                text = when {
-                    isRinging -> if (!carrier.isNullOrBlank()) "Incoming call via $carrier" else "Incoming call"
-                    phase == CallPhase.OUTGOING_DIALING -> "Calling..."
-                    phase == CallPhase.HOLDING -> "On hold"
-                    isInCall -> session.formattedDuration
-                    else -> "Call ended"
-                },
-                color = Color(0xFFB0B0B0),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
-            )
-
-            Spacer(modifier = Modifier.height(48.dp))
-
-            Box(
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .size(132.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF8B1D1D)),
-                contentAlignment = Alignment.Center
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .statusBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = initials,
-                    color = Color.White,
-                    fontSize = 46.sp,
-                    fontWeight = FontWeight.Bold
+                Spacer(modifier = Modifier.height(48.dp))
+                CallHeader(
+                    status = statusText,
+                    name = displayName,
+                    carrier = carrier,
+                    number = if (savedName != null) number else null
                 )
+                Spacer(modifier = Modifier.weight(1f))
+                if (showKeypad && isInCall) {
+                    CallDtmfPad(onDigit = { digit -> OngoingCallHelper.playDtmf(digit) })
+                } else {
+                    CallAvatar(name = displayName, size = 136.dp)
+                }
+                Spacer(modifier = Modifier.weight(1f))
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
-
-            Text(
-                text = displayName,
-                color = Color.White,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (savedName != null && number.isNotBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = number,
-                    color = Color(0xFFB0B0B0),
-                    fontSize = 16.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            if (isRinging) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CallActionButton(
-                        color = Color(0xFFEF5350),
-                        icon = Icons.Filled.CallEnd,
-                        label = "Decline",
-                        onClick = { IncomingCallPopupHelper.declineIncomingCall(context) }
-                    )
-                    CallActionButton(
-                        color = Color(0xFF66BB6A),
-                        icon = Icons.Filled.Call,
-                        label = "Answer",
-                        onClick = {
-                            XenoOverlayService.dismissCallOverlay(context)
-                            OngoingCallHelper.answerIncomingCallAndOpenFullScreen(
-                                context = context,
-                                phoneNumber = number,
-                                contactName = savedName
-                            )
+            CallBottomPanel {
+                if (isRinging) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CallPill(
+                                color = CallUi.EndRed,
+                                icon = Icons.Filled.CallEnd,
+                                description = "Decline",
+                                width = 140.dp
+                            ) { IncomingCallPopupHelper.declineIncomingCall(context) }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(text = "Decline", color = CallUi.TextSecondary, fontSize = 13.sp)
                         }
-                    )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CallPill(
+                                color = CallUi.AnswerGreen,
+                                icon = Icons.Filled.Call,
+                                description = "Answer",
+                                width = 140.dp
+                            ) {
+                                XenoOverlayService.dismissCallOverlay(context)
+                                OngoingCallHelper.answerIncomingCallAndOpenFullScreen(
+                                    context = context,
+                                    phoneNumber = number,
+                                    contactName = savedName
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(text = "Answer", color = CallUi.TextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                } else if (isInCall) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        CallPillButton(
+                            icon = Icons.Filled.Dialpad,
+                            label = "Keypad",
+                            active = showKeypad,
+                            onClick = { showKeypad = !showKeypad }
+                        )
+                        CallPillButton(
+                            icon = if (session.isMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
+                            label = "Mute",
+                            active = session.isMuted,
+                            onClick = { OngoingCallHelper.toggleMute(context) }
+                        )
+                        CallPillButton(
+                            icon = Icons.Filled.VolumeUp,
+                            label = "Speaker",
+                            active = session.isSpeakerOn,
+                            onClick = { OngoingCallHelper.toggleSpeaker(context) }
+                        )
+                        Box {
+                            CallPillButton(
+                                icon = Icons.Filled.MoreVert,
+                                label = "More",
+                                active = showMoreMenu,
+                                onClick = { showMoreMenu = true }
+                            )
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(if (phase == CallPhase.HOLDING) "Resume" else "Hold")
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        OngoingCallHelper.toggleHold()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                    CallPill(
+                        color = CallUi.EndRed,
+                        icon = Icons.Filled.CallEnd,
+                        description = "End call"
+                    ) { OngoingCallHelper.endCall(context) }
+                    Spacer(modifier = Modifier.height(6.dp))
+                } else {
+                    Spacer(modifier = Modifier.height(96.dp))
                 }
-            } else if (isInCall) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CallToggleButton(
-                        active = session.isMuted,
-                        icon = if (session.isMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                        label = "Mute",
-                        onClick = { OngoingCallHelper.toggleMute(context) }
-                    )
-                    CallToggleButton(
-                        active = session.isSpeakerOn,
-                        icon = Icons.Filled.VolumeUp,
-                        label = "Speaker",
-                        onClick = { OngoingCallHelper.toggleSpeaker(context) }
-                    )
-                }
-                Spacer(modifier = Modifier.height(32.dp))
-                CallActionButton(
-                    color = Color(0xFFEF5350),
-                    icon = Icons.Filled.CallEnd,
-                    label = "End call",
-                    onClick = { OngoingCallHelper.endCall(context) }
-                )
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
         }
-    }
-}
-
-@Composable
-private fun CallActionButton(
-    color: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier
-                .size(76.dp)
-                .clip(CircleShape)
-                .background(color)
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = Color.White,
-                modifier = Modifier.size(36.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(text = label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-private fun CallToggleButton(
-    active: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(if (active) Color.White else Color(0xFF2E2E2E))
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (active) Color.Black else Color.White,
-                modifier = Modifier.size(28.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(text = label, color = Color(0xFFCCCCCC), fontSize = 13.sp)
     }
 }

@@ -28,10 +28,10 @@ import java.util.Locale
 
 object XenoNotificationHelper {
     const val CHANNEL_SMS_ID = "xeno_sms_channel_v2"
-    const val CHANNEL_CALL_ID = "xeno_call_channel_v2"
+    const val CHANNEL_CALL_ID = "xeno_call_channel_v3"
     const val CHANNEL_CALL_SILENT_ID = "xeno_call_channel_silent"
     const val CHANNEL_PRIORITY_SMS_ID = "xeno_priority_vip_sms_channel"
-    const val CHANNEL_PRIORITY_CALL_ID = "xeno_priority_vip_call_channel"
+    const val CHANNEL_PRIORITY_CALL_ID = "xeno_priority_vip_call_channel_v2"
     const val CHANNEL_MISSED_CALL_ID = "xeno_missed_call_channel_v1"
 
     @Volatile
@@ -345,30 +345,17 @@ object XenoNotificationHelper {
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
             }
 
-            val ringtoneUri = try {
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            } catch (_: Exception) {
-                null
-            }
-            val audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-
             val callChannel = NotificationChannel(
                 CHANNEL_CALL_ID,
                 "Incoming Calls",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Heads-up popup and lockscreen notifications for incoming phone calls"
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 500)
+                description = "Full-screen / lock screen incoming call alerts (silent - your ringtone is played by the phone)"
+                setSound(null, null)
+                enableVibration(false)
                 enableLights(true)
-                setShowBadge(true)
+                setShowBadge(false)
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
-                if (ringtoneUri != null) {
-                    setSound(ringtoneUri, audioAttributes)
-                }
             }
 
             val callSilentChannel = NotificationChannel(
@@ -381,6 +368,12 @@ object XenoNotificationHelper {
                 setShowBadge(false)
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
             }
+
+            // Legacy call channels carried their own ringtone/vibration - remove them
+            try {
+                notificationManager.deleteNotificationChannel("xeno_call_channel_v2")
+                notificationManager.deleteNotificationChannel("xeno_priority_vip_call_channel")
+            } catch (_: Exception) {}
 
             notificationManager.createNotificationChannel(smsChannel)
             notificationManager.createNotificationChannel(callChannel)
@@ -432,16 +425,13 @@ object XenoNotificationHelper {
                 "Priority VIP Calls (Bypass DND)",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Critical incoming calls from Priority VIP numbers that bypass Do Not Disturb and Lock Screen"
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 600, 200, 600, 200, 800)
+                description = "Incoming calls from Priority VIP numbers that bypass Do Not Disturb (silent - your ringtone is played by the phone)"
+                setSound(null, null)
+                enableVibration(false)
                 enableLights(true)
-                setShowBadge(true)
+                setShowBadge(false)
                 setBypassDnd(true)
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
-                if (ringtoneUri != null) {
-                    setSound(ringtoneUri, alarmAudioAttributes)
-                }
             }
 
             notificationManager.createNotificationChannel(prioritySmsChannel)
@@ -676,9 +666,11 @@ object XenoNotificationHelper {
             setOnClickPendingIntent(R.id.btn_call_answer, answerPendingIntent)
         }
 
+        // One surface only: when the in-app popup / floating overlay is already showing, the
+        // notification stays in the drawer (silent, low importance) so no second popup appears.
         val targetChannel = when {
-            isPriority -> CHANNEL_PRIORITY_CALL_ID
             suppressHeadsUp -> CHANNEL_CALL_SILENT_ID
+            isPriority -> CHANNEL_PRIORITY_CALL_ID
             else -> CHANNEL_CALL_ID
         }
 
@@ -697,20 +689,26 @@ object XenoNotificationHelper {
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Decline", declinePendingIntent)
             .addAction(android.R.drawable.sym_action_call, "Answer", answerPendingIntent)
 
-        if (!suppressHeadsUp) {
+        // The notification itself NEVER makes a sound or vibrates: the ringtone is the one the
+        // user set, played by the system call ringer.
+        builder.setSilent(true)
+            .setDefaults(0)
+            .setSound(null)
+
+        if (useFullScreenIntent && !suppressHeadsUp) {
+            // Screen off / locked: ONLY the full-screen call screen is shown. No custom heads-up
+            // card, so the call modal never appears together with the full-screen screen.
+            builder.setPriority(NotificationCompat.PRIORITY_MAX)
+                .setFullScreenIntent(callScreenPendingIntent, true)
+        } else if (!suppressHeadsUp) {
+            // Screen on, no overlay permission: a single heads-up card is the only surface
             builder.setCustomHeadsUpContentView(callCollapsedViews)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setVibrate(if (isPriority) longArrayOf(0, 600, 200, 600, 200, 800) else longArrayOf(0, 500, 250, 500, 250, 500))
         } else {
             builder.setPriority(NotificationCompat.PRIORITY_LOW)
         }
-
-        if (useFullScreenIntent && !suppressHeadsUp) {
-            builder.setFullScreenIntent(callScreenPendingIntent, true)
-        }
         if (isUpdate) {
-            // Name updates must not ring / vibrate / pop up again
+            // Name updates must not pop up again
             builder.setOnlyAlertOnce(true)
         }
 
