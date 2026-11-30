@@ -158,7 +158,7 @@ private fun CallScreen(onClose: () -> Unit) {
                 if (showKeypad && isInCall) {
                     CallDtmfPad(onDigit = { digit -> OngoingCallHelper.playDtmf(digit) })
                 } else {
-                    CallAvatar(name = displayName, size = 136.dp)
+                    CallAvatar(name = displayName, size = 158.dp)
                 }
                 Spacer(modifier = Modifier.weight(1f))
             }
@@ -177,17 +177,17 @@ private fun CallScreen(onClose: () -> Unit) {
                                 color = CallUi.EndRed,
                                 icon = Icons.Filled.CallEnd,
                                 description = "Decline",
-                                width = 140.dp
+                                width = 168.dp
                             ) { IncomingCallPopupHelper.declineIncomingCall(context) }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(text = "Decline", color = CallUi.TextSecondary, fontSize = 13.sp)
+                            Text(text = "Decline", color = CallUi.TextSecondary, fontSize = 15.sp)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CallPill(
                                 color = CallUi.AnswerGreen,
                                 icon = Icons.Filled.Call,
                                 description = "Answer",
-                                width = 140.dp
+                                width = 168.dp
                             ) {
                                 XenoOverlayService.dismissCallOverlay(context)
                                 OngoingCallHelper.answerIncomingCallAndOpenFullScreen(
@@ -197,7 +197,7 @@ private fun CallScreen(onClose: () -> Unit) {
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(text = "Answer", color = CallUi.TextSecondary, fontSize = 13.sp)
+                            Text(text = "Answer", color = CallUi.TextSecondary, fontSize = 15.sp)
                         }
                     }
                 } else if (isInCall) {

@@ -41,20 +41,20 @@ object CallUi {
     val Background = Color(0xFF202020)
     val Panel = Color(0xFF2A2A2A)
     val ButtonDark = Color(0xFF131313)
-    val ButtonActive = Color(0xFFE3E3E3)
-    val EndRed = Color(0xFFEF6A5E)
-    val AnswerGreen = Color(0xFF6DD58C)
-    val CarrierPink = Color(0xFFF48FB1)
+    val ButtonActive = Color(0xFFE2E2E2)
+    val EndRed = Color(0xFFED675C)
+    val AnswerGreen = Color(0xFF5BB974)
+    val CarrierPink = Color(0xFFFF8BCB)
     val TextPrimary = Color(0xFFE8E8E8)
     val TextSecondary = Color(0xFFB8B8B8)
     val IconOnPill = Color(0xFF1B1B1B)
 
     private val avatarPalette = listOf(
-        Color(0xFF783603),
-        Color(0xFF1E5C8C),
+        Color(0xFF753403),
+        Color(0xFF8A1A16),
+        Color(0xFF00522C),
+        Color(0xFF004E5D),
         Color(0xFF5B3A8E),
-        Color(0xFF176B50),
-        Color(0xFF8E2F4B),
         Color(0xFF4F5B66)
     )
 
@@ -87,14 +87,14 @@ fun CallHeader(
         Text(
             text = status,
             color = CallUi.TextSecondary,
-            fontSize = 18.sp,
+            fontSize = 20.sp,
             maxLines = 1
         )
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(20.dp))
         Text(
             text = name,
             color = CallUi.TextPrimary,
-            fontSize = 44.sp,
+            fontSize = 48.sp,
             fontWeight = FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -110,7 +110,7 @@ fun CallHeader(
                     Text(
                         text = carrier,
                         color = CallUi.CarrierPink,
-                        fontSize = 18.sp,
+                        fontSize = 20.sp,
                         maxLines = 1
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -119,7 +119,7 @@ fun CallHeader(
                     Text(
                         text = number,
                         color = CallUi.TextPrimary,
-                        fontSize = 18.sp,
+                        fontSize = 20.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -134,7 +134,7 @@ fun CallHeader(
 fun CallAvatar(
     name: String,
     modifier: Modifier = Modifier,
-    size: Dp = 136.dp
+    size: Dp = 158.dp
 ) {
     Box(
         modifier = modifier
@@ -164,7 +164,7 @@ fun CallBottomPanel(
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .background(CallUi.Panel)
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content
     )
@@ -185,7 +185,7 @@ fun CallPillButton(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 74.dp, height = 58.dp)
+                .size(width = 86.dp, height = 68.dp)
                 .clip(CircleShape)
                 .background(if (active) CallUi.ButtonActive else CallUi.ButtonDark)
                 .clickable(onClick = onClick),
@@ -195,11 +195,11 @@ fun CallPillButton(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (active) Color.Black else Color.White,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(28.dp)
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(text = label, color = CallUi.TextSecondary, fontSize = 13.sp, maxLines = 1)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(text = label, color = CallUi.TextSecondary, fontSize = 15.sp, maxLines = 1)
     }
 }
 
@@ -210,12 +210,12 @@ fun CallPill(
     icon: ImageVector,
     description: String,
     modifier: Modifier = Modifier,
-    width: Dp = 156.dp,
+    width: Dp = 182.dp,
     onClick: () -> Unit
 ) {
     Box(
         modifier = modifier
-            .size(width = width, height = 61.dp)
+            .size(width = width, height = 71.dp)
             .clip(CircleShape)
             .background(color)
             .clickable(onClick = onClick),
@@ -225,7 +225,7 @@ fun CallPill(
             imageVector = icon,
             contentDescription = description,
             tint = CallUi.IconOnPill,
-            modifier = Modifier.size(30.dp)
+            modifier = Modifier.size(34.dp)
         )
     }
 }
@@ -252,7 +252,7 @@ fun CallDtmfPad(
                 row.forEach { digit ->
                     Box(
                         modifier = Modifier
-                            .size(width = 72.dp, height = 52.dp)
+                            .size(width = 84.dp, height = 60.dp)
                             .clip(CircleShape)
                             .background(CallUi.ButtonDark)
                             .clickable { onDigit(digit) },
@@ -261,7 +261,7 @@ fun CallDtmfPad(
                         Text(
                             text = digit.toString(),
                             color = Color.White,
-                            fontSize = 24.sp
+                            fontSize = 26.sp
                         )
                     }
                 }

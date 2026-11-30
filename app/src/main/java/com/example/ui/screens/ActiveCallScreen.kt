@@ -203,7 +203,7 @@ fun ActiveCallScreen(
                     number = numberText
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                CallAvatar(name = displayContactName, size = 136.dp)
+                CallAvatar(name = displayContactName, size = 158.dp)
                 Spacer(modifier = Modifier.weight(1f))
             }
 
@@ -222,22 +222,22 @@ fun ActiveCallScreen(
                                 color = CallUi.EndRed,
                                 icon = Icons.Filled.CallEnd,
                                 description = "Decline",
-                                width = 140.dp,
+                                width = 168.dp,
                                 modifier = Modifier.testTag("decline_call_button")
                             ) { handleDecline() }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(text = "Decline", color = CallUi.TextSecondary, fontSize = 13.sp)
+                            Text(text = "Decline", color = CallUi.TextSecondary, fontSize = 15.sp)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CallPill(
                                 color = CallUi.AnswerGreen,
                                 icon = Icons.Filled.Call,
                                 description = "Answer",
-                                width = 140.dp,
+                                width = 168.dp,
                                 modifier = Modifier.testTag("answer_call_button")
                             ) { handleAnswer() }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(text = "Answer", color = CallUi.TextSecondary, fontSize = 13.sp)
+                            Text(text = "Answer", color = CallUi.TextSecondary, fontSize = 15.sp)
                         }
                     }
                 } else {
@@ -357,7 +357,7 @@ fun ActiveCallScreen(
         ModalBottomSheet(
             onDismissRequest = { showDialpadSheet = false },
             sheetState = sheetState,
-            containerColor = Color(0xFF1E1E1E)
+            containerColor = Color(0xFF1B1B1B)
         ) {
             DtmfDialpadSheetContent(
                 onDigit = { digit ->
@@ -412,7 +412,7 @@ private fun MoreSheetItem(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF1E1E1E),
+        color = Color(0xFF1B1B1B),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }

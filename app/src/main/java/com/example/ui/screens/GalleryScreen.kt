@@ -1214,7 +1214,7 @@ private fun MonthGroupedGrid(
                 Text(
                     text = label,
                     fontSize = 17.sp,
-                    color = Color(0xFFE3E3E3),
+                    color = Color(0xFFE2E2E2),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1264,10 +1264,10 @@ private fun CollectionsPage(
                 Text(
                     text = "On this device",
                     fontSize = 19.sp,
-                    color = Color(0xFFE3E3E3),
+                    color = Color(0xFFE2E2E2),
                     modifier = Modifier.weight(1f)
                 )
-                Text(text = "${folders.size}", fontSize = 14.sp, color = Color(0xFFC4C7C5))
+                Text(text = "${folders.size}", fontSize = 14.sp, color = Color(0xFFC6C6C6))
             }
         }
         item {
@@ -1281,7 +1281,7 @@ private fun CollectionsPage(
                         modifier = Modifier
                             .size(width = 120.dp, height = 150.dp)
                             .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF1E1E1E))
+                            .background(Color(0xFF1B1B1B))
                             .clickable { onOpenFolder(name) }
                     ) {
                         if (cover != null) {
@@ -1331,7 +1331,7 @@ private fun CollectionsPage(
             Text(
                 text = "Other Collections",
                 fontSize = 19.sp,
-                color = Color(0xFFE3E3E3),
+                color = Color(0xFFE2E2E2),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1372,14 +1372,14 @@ private fun CollectionTile(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF1E1E1E))
+            .background(Color(0xFF1B1B1B))
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE3E3E3))
-        Text(text = label, fontSize = 16.sp, color = Color(0xFFE3E3E3))
+        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE2E2E2))
+        Text(text = label, fontSize = 16.sp, color = Color(0xFFE2E2E2))
     }
 }
 
@@ -1399,7 +1399,7 @@ private fun GalleryBottomPill(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(40.dp))
-                .background(Color(0xFF1E1E1E))
+                .background(Color(0xFF1B1B1B))
                 .padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1413,22 +1413,22 @@ private fun GalleryBottomPill(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(30.dp))
-                        .background(if (selected) Color(0xFF3C3C3C) else Color.Transparent)
+                        .background(if (selected) Color(0xFF474747) else Color.Transparent)
                         .clickable { onPage(target) }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (selected) {
-                        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE3E3E3), modifier = Modifier.size(22.dp))
+                        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE2E2E2), modifier = Modifier.size(22.dp))
                     }
-                    Text(text = label, fontSize = 16.sp, color = Color(0xFFE3E3E3))
+                    Text(text = label, fontSize = 16.sp, color = Color(0xFFE2E2E2))
                 }
             }
             Text(
                 text = "Create",
                 fontSize = 16.sp,
-                color = Color(0xFFE3E3E3),
+                color = Color(0xFFE2E2E2),
                 modifier = Modifier
                     .clip(RoundedCornerShape(30.dp))
                     .clickable(onClick = onCreate)

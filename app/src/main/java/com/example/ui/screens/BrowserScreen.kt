@@ -920,7 +920,7 @@ fun BrowserScreen(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
                             shape = RoundedCornerShape(24.dp),
-                            containerColor = Color(0xFF2B2B2B)
+                            containerColor = Color(0xFF2A2A2A)
                         ) {
                             DropdownMenuItem(
                                 text = { Text("New Tab") },
@@ -1620,7 +1620,7 @@ fun BrowserScreen(
                                 .testTag("tab_item_${tab.id}"),
                             shape = RoundedCornerShape(24.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected) Color(0xFF90D96B) else Color(0xFF2B2B2B)
+                                containerColor = if (isSelected) Color(0xFF90D96B) else Color(0xFF2A2A2A)
                             )
                         ) {
                             Row(
@@ -1635,14 +1635,14 @@ fun BrowserScreen(
                                         text = if (isNewTabUrl(tab.url)) "New tab" else tab.title.ifBlank { "New tab" },
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (isSelected) Color(0xFF0B3818) else Color(0xFFE3E3E3),
+                                        color = if (isSelected) Color(0xFF10281A) else Color(0xFFE2E2E2),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = if (isNewTabUrl(tab.url)) "Google" else tab.url,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (isSelected) Color(0xFF1E4D2B) else Color(0xFFC4C7C5),
+                                        color = if (isSelected) Color(0xFF1E4D2B) else Color(0xFFC6C6C6),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

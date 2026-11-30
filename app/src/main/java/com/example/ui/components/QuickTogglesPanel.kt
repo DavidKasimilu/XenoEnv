@@ -1,6 +1,27 @@
 package com.example.ui.components
 
 import android.app.Activity
+import android.app.NotificationManager
+import android.content.ContentValues
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Environment
+import android.provider.MediaStore
+import android.view.PixelCopy
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.AirplanemodeActive
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.DoNotDisturbOn
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.WifiTethering
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -364,174 +385,387 @@ fun QuickTogglesPanel(
         }
     }
 
-    Card(
+    // 7. Extra tiles: Do Not Disturb, Airplane mode, Hotspot, expand state
+    var isDndOn by remember { mutableStateOf(readDndOn(context)) }
+    var isAirplaneOn by remember { mutableStateOf(readAirplaneOn(context)) }
+    var isHotspotOn by remember { mutableStateOf(readHotspotOn(context)) }
+    var internetSubtitle by remember { mutableStateOf(readInternetLabel(context)) }
+    var tilesExpanded by remember { mutableStateOf(false) }
+
+    // Keep the tiles in sync with the real system state while the shade is open
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1500L)
+            isDndOn = readDndOn(context)
+            isAirplaneOn = readAirplaneOn(context)
+            isHotspotOn = readHotspotOn(context)
+            internetSubtitle = readInternetLabel(context)
+            val wifiMgr = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            isWifiEnabled = wifiMgr?.isWifiEnabled ?: isWifiEnabled
+            try {
+                isBluetoothOn = BluetoothAdapter.getDefaultAdapter()?.isEnabled ?: isBluetoothOn
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun toggleDnd() {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        if (nm == null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !nm.isNotificationPolicyAccessGranted) {
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {}
+            return
+        }
+        try {
+            nm.setInterruptionFilter(
+                if (isDndOn) NotificationManager.INTERRUPTION_FILTER_ALL
+                else NotificationManager.INTERRUPTION_FILTER_PRIORITY
+            )
+            isDndOn = !isDndOn
+        } catch (_: Exception) {}
+    }
+
+    fun openAirplaneSettings() {
+        try {
+            context.startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {}
+    }
+
+    fun openHotspotSettings() {
+        try {
+            context.startActivity(Intent("android.settings.TETHER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            try {
+                context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {}
+        }
+    }
+
+    // Shade layout (Android quick settings look)
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("quick_toggles_card"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-        )
+            .testTag("quick_toggles_card")
     ) {
-        Column(
+        // Brightness pill
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .clip(RoundedCornerShape(40.dp))
+                .background(Color(0xFF303030))
+                .padding(horizontal = 18.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Quick Toggles Header
-            Text(
-                text = "Quick Controls",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                imageVector = when {
+                    brightnessLevel < 0.35f -> Icons.Filled.BrightnessLow
+                    brightnessLevel < 0.75f -> Icons.Filled.BrightnessMedium
+                    else -> Icons.Filled.BrightnessHigh
+                },
+                contentDescription = "Brightness",
+                tint = Color(0xFFE2E2E2),
+                modifier = Modifier.size(22.dp)
             )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Quick Toggle Buttons Row (including SIM Toolkit)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Torch Toggle
-                QuickToggleButton(
-                    icon = if (isTorchOn) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff,
-                    label = "Torch",
-                    isActive = isTorchOn,
-                    onClick = { toggleTorch() },
-                    testTag = "toggle_torch"
+            Slider(
+                value = brightnessLevel,
+                onValueChange = { updateBrightness(it) },
+                valueRange = 0.05f..1.0f,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("brightness_slider"),
+                colors = SliderDefaults.colors(
+                    thumbColor = Color(0xFFE2E2E2),
+                    activeTrackColor = Color(0xFFE2E2E2),
+                    inactiveTrackColor = Color(0xFF4A4A4A)
                 )
+            )
+            Text(
+                text = "${(brightnessLevel * 100).toInt()}%",
+                fontSize = 13.sp,
+                color = Color(0xFFC6C6C6),
+                modifier = Modifier.width(38.dp)
+            )
+        }
 
-                // Wi-Fi Toggle
-                QuickToggleButton(
-                    icon = if (isWifiEnabled) Icons.Filled.Wifi else Icons.Filled.WifiOff,
-                    label = "Wi-Fi",
-                    isActive = isWifiEnabled,
-                    onClick = {
-                        isWifiEnabled = !isWifiEnabled
-                        openWifiSettings()
-                    },
-                    testTag = "toggle_wifi"
-                )
+        Spacer(modifier = Modifier.height(14.dp))
 
-                // Mobile Data Toggle
-                QuickToggleButton(
-                    icon = if (isDataConnected) Icons.Filled.NetworkCell else Icons.Filled.SignalCellularOff,
-                    label = "Data",
-                    isActive = isDataConnected,
-                    onClick = {
-                        isDataConnected = !isDataConnected
-                        openDataSettings()
-                    },
-                    testTag = "toggle_data"
-                )
+        // Top 4 tiles: Internet (network), SIM tool, Flashlight, Bluetooth
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ShadeTile(
+                icon = if (isWifiEnabled) Icons.Filled.Wifi else Icons.Filled.NetworkCell,
+                title = "Internet",
+                subtitle = internetSubtitle,
+                active = isWifiEnabled || isDataConnected,
+                showChevron = true,
+                onClick = { openDataSettings() },
+                testTag = "toggle_internet",
+                modifier = Modifier.weight(1f)
+            )
+            ShadeTile(
+                icon = Icons.Filled.SimCard,
+                title = "SIM tool",
+                subtitle = "Open",
+                active = false,
+                onClick = { openSimToolkit() },
+                testTag = "toggle_sim_toolkit",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ShadeTile(
+                icon = if (isTorchOn) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff,
+                title = "Flashlight",
+                subtitle = if (isTorchOn) "On" else "Off",
+                active = isTorchOn,
+                onClick = { toggleTorch() },
+                testTag = "toggle_torch",
+                modifier = Modifier.weight(1f)
+            )
+            ShadeTile(
+                icon = if (isBluetoothOn) Icons.Filled.Bluetooth else Icons.Filled.BluetoothDisabled,
+                title = "Bluetooth",
+                subtitle = if (isBluetoothOn) "On" else "Off",
+                active = isBluetoothOn,
+                onClick = { openBluetoothSettings() },
+                testTag = "toggle_bluetooth",
+                modifier = Modifier.weight(1f)
+            )
+        }
 
-                // Bluetooth Toggle
-                QuickToggleButton(
-                    icon = if (isBluetoothOn) Icons.Filled.Bluetooth else Icons.Filled.BluetoothDisabled,
-                    label = "Bluetooth",
-                    isActive = isBluetoothOn,
-                    onClick = {
-                        isBluetoothOn = !isBluetoothOn
-                        openBluetoothSettings()
-                    },
-                    testTag = "toggle_bluetooth"
-                )
-
-                // SIM Toolkit
-                QuickToggleButton(
-                    icon = Icons.Filled.SimCard,
-                    label = "SIM Toolkit",
-                    isActive = false,
-                    onClick = { openSimToolkit() },
-                    testTag = "toggle_sim_toolkit"
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Brightness Slider Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = when {
-                        brightnessLevel < 0.35f -> Icons.Filled.BrightnessLow
-                        brightnessLevel < 0.75f -> Icons.Filled.BrightnessMedium
-                        else -> Icons.Filled.BrightnessHigh
-                    },
-                    contentDescription = "Brightness",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-
-                Slider(
-                    value = brightnessLevel,
-                    onValueChange = { updateBrightness(it) },
-                    valueRange = 0.05f..1.0f,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("brightness_slider"),
-                    colors = SliderDefaults.colors(
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant
+        // Remaining tiles: Screenshot, DND, Airplane mode, Hotspot
+        AnimatedVisibility(visible = tilesExpanded) {
+            Column {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ShadeTile(
+                        icon = Icons.Filled.ContentCut,
+                        title = "Screenshot",
+                        subtitle = "Tap to capture",
+                        active = false,
+                        onClick = { takeAppScreenshot(activity) },
+                        testTag = "toggle_screenshot",
+                        modifier = Modifier.weight(1f)
                     )
-                )
-
-                Text(
-                    text = "${(brightnessLevel * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(36.dp)
-                )
+                    ShadeTile(
+                        icon = Icons.Filled.DoNotDisturbOn,
+                        title = "Do Not Disturb",
+                        subtitle = if (isDndOn) "On" else "Off",
+                        active = isDndOn,
+                        onClick = { toggleDnd() },
+                        testTag = "toggle_dnd",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ShadeTile(
+                        icon = Icons.Filled.AirplanemodeActive,
+                        title = "Airplane mode",
+                        subtitle = if (isAirplaneOn) "On" else "Off",
+                        active = isAirplaneOn,
+                        onClick = { openAirplaneSettings() },
+                        testTag = "toggle_airplane",
+                        modifier = Modifier.weight(1f)
+                    )
+                    ShadeTile(
+                        icon = Icons.Filled.WifiTethering,
+                        title = "Hotspot",
+                        subtitle = if (isHotspotOn) "On" else "Off",
+                        active = isHotspotOn,
+                        onClick = { openHotspotSettings() },
+                        testTag = "toggle_hotspot",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (tilesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (tilesExpanded) "Show fewer tiles" else "Show more tiles",
+                tint = Color(0xFFC6C6C6),
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable { tilesExpanded = !tilesExpanded }
+                    .padding(6.dp)
+                    .testTag("toggle_more_tiles")
+            )
         }
     }
 }
 
 @Composable
-private fun QuickToggleButton(
+private fun ShadeTile(
     icon: ImageVector,
-    label: String,
-    isActive: Boolean,
+    title: String,
+    subtitle: String?,
+    active: Boolean,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    modifier: Modifier = Modifier,
+    showChevron: Boolean = false
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier.clickable(onClick = onClick)
+    val textColor = if (active) Color(0xFF1F1F1F) else Color(0xFFE2E2E2)
+    val subColor = if (active) Color(0xFF444444) else Color(0xFFC6C6C6)
+    Row(
+        modifier = modifier
+            .height(72.dp)
+            .clip(RoundedCornerShape(36.dp))
+            .background(if (active) Color(0xFFE2E2E2) else Color(0xFF303030))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Surface(
-            shape = CircleShape,
-            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .testTag(testTag)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = textColor,
+            modifier = Modifier.size(24.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 14.sp,
+                    color = subColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
+        if (showChevron) {
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = textColor,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
 
-        Spacer(modifier = Modifier.height(4.dp))
+private fun readDndOn(context: Context): Boolean = try {
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+    val f = nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
+    f != NotificationManager.INTERRUPTION_FILTER_ALL && f != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+} catch (_: Exception) {
+    false
+}
 
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+private fun readAirplaneOn(context: Context): Boolean = try {
+    Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+} catch (_: Exception) {
+    false
+}
+
+private fun readHotspotOn(context: Context): Boolean = try {
+    val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    val m = wm.javaClass.getDeclaredMethod("isWifiApEnabled")
+    m.isAccessible = true
+    (m.invoke(wm) as? Boolean) ?: false
+} catch (_: Throwable) {
+    false
+}
+
+private fun readInternetLabel(context: Context): String = try {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+    when {
+        caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
+        caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "Mobile data"
+        else -> "Off"
+    }
+} catch (_: Exception) {
+    "Off"
+}
+
+/** Captures this app's window and saves it to Pictures/Screenshots (shows up in the Gallery). */
+private fun takeAppScreenshot(activity: Activity?) {
+    val act = activity ?: return
+    val view = act.window.decorView
+    if (view.width <= 0 || view.height <= 0) return
+    val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        try {
+            PixelCopy.request(act.window, bmp, { result ->
+                if (result == PixelCopy.SUCCESS) {
+                    saveScreenshotBitmap(act, bmp)
+                } else {
+                    Toast.makeText(act, "Couldn't capture the screen", Toast.LENGTH_SHORT).show()
+                }
+            }, Handler(Looper.getMainLooper()))
+        } catch (_: Exception) {
+            Toast.makeText(act, "Couldn't capture the screen", Toast.LENGTH_SHORT).show()
+        }
+    } else {
+        try {
+            view.draw(Canvas(bmp))
+            saveScreenshotBitmap(act, bmp)
+        } catch (_: Exception) {
+            Toast.makeText(act, "Couldn't capture the screen", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+private fun saveScreenshotBitmap(context: Context, bmp: Bitmap) {
+    try {
+        val name = "Screenshot_" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".png"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Screenshots")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        if (uri == null) {
+            Toast.makeText(context, "Couldn't save the screenshot", Toast.LENGTH_SHORT).show()
+            return
+        }
+        resolver.openOutputStream(uri)?.use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        }
+        Toast.makeText(context, "Screenshot saved", Toast.LENGTH_SHORT).show()
+    } catch (_: Exception) {
+        Toast.makeText(context, "Couldn't save the screenshot", Toast.LENGTH_SHORT).show()
     }
 }

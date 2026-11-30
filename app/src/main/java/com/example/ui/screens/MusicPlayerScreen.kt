@@ -11,6 +11,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,6 +100,15 @@ enum class MusicFilterTab {
     FAVORITES
 }
 
+/** Samsung Music style top tabs. */
+private enum class MusicSection(val label: String) {
+    TRACKS("Tracks"),
+    ALBUMS("Albums"),
+    ARTISTS("Artists"),
+    FOLDERS("Folders"),
+    FAVORITES("Favourites")
+}
+
 @Composable
 fun MusicPlayerScreen(
     tracks: List<MusicTrackItem>,
@@ -112,6 +123,8 @@ fun MusicPlayerScreen(
     val playbackState by MusicPlaybackController.state.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableStateOf(MusicFilterTab.ALL_SONGS) }
+    var section by remember { mutableStateOf(MusicSection.TRACKS) }
+    var openedGroup by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var isDraggingSlider by remember { mutableStateOf(false) }
     var sliderDragFraction by remember { mutableFloatStateOf(0f) }
@@ -154,15 +167,36 @@ fun MusicPlayerScreen(
     }
 
     BackHandler {
-        onClose()
+        if (openedGroup != null) openedGroup = null else onClose()
+    }
+
+    val isGroupSection = section == MusicSection.ALBUMS || section == MusicSection.ARTISTS || section == MusicSection.FOLDERS
+    val groupRows = remember(tracks, section, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        val key: (MusicTrackItem) -> String = when (section) {
+            MusicSection.ALBUMS -> { t -> t.album.ifBlank { "Unknown album" } }
+            MusicSection.ARTISTS -> { t -> t.artist.ifBlank { "Unknown artist" } }
+            else -> { t -> t.folderName.ifBlank { "Unknown folder" } }
+        }
+        tracks.groupBy(key)
+            .map { (name, list) -> Triple(name, list.size, list.first()) }
+            .filter { q.isEmpty() || it.first.lowercase().contains(q) }
+            .sortedBy { it.first.lowercase() }
     }
 
     val favoriteCount = remember(tracks) { tracks.count { it.isFavorite } }
 
-    val filteredTracks = remember(tracks, selectedTab, searchQuery) {
-        val base = when (selectedTab) {
+    val filteredTracks = remember(tracks, selectedTab, searchQuery, section, openedGroup) {
+        val tabBase = when (selectedTab) {
             MusicFilterTab.ALL_SONGS -> tracks
             MusicFilterTab.FAVORITES -> tracks.filter { it.isFavorite }
+        }
+        val group = openedGroup
+        val base = if (group == null) tabBase else when (section) {
+            MusicSection.ALBUMS -> tabBase.filter { it.album == group }
+            MusicSection.ARTISTS -> tabBase.filter { it.artist == group }
+            MusicSection.FOLDERS -> tabBase.filter { it.folderName == group }
+            else -> tabBase
         }
         val q = searchQuery.trim().lowercase()
         if (q.isEmpty()) {
@@ -190,8 +224,8 @@ fun MusicPlayerScreen(
     ) {
         // Header Bar
         Surface(
-            tonalElevation = 2.dp,
-            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+            color = Color(0xFF1F1F1F),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -225,7 +259,7 @@ fun MusicPlayerScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color(0xFFEC4899), Color(0xFF8B5CF6))
+                                    colors = listOf(Color(0xFF6FA8FF), Color(0xFF3E6FD9))
                                 )
                             )
                     ) {
@@ -239,9 +273,10 @@ fun MusicPlayerScreen(
 
                     Column {
                         Text(
-                            text = "Music Player",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            text = "Music",
+                            fontSize = 26.sp,
+                            color = Color(0xFFE2E2E2),
+                            fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -306,86 +341,89 @@ fun MusicPlayerScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedTextField(
+            androidx.compose.foundation.text.BasicTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search MP3 songs, artists, or folders...") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE2E2E2), fontSize = 16.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF6FA8FF)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("music_search_input"),
+                decorationBox = { inner ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Color(0xFF2A2A2A))
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = Color(0xFFC6C6C6),
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (searchQuery.isEmpty()) {
+                                Text("Search", color = Color(0xFFC6C6C6), fontSize = 16.sp)
+                            }
+                            inner()
+                        }
+                        if (searchQuery.isNotEmpty()) {
                             Icon(
                                 imageVector = Icons.Filled.Clear,
                                 contentDescription = "Clear search",
-                                modifier = Modifier.size(18.dp)
+                                tint = Color(0xFFC6C6C6),
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable { searchQuery = "" }
                             )
                         }
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("music_search_input")
+                }
             )
 
+            // Samsung Music style tabs: Tracks | Albums | Artists | Folders | Favourites
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = selectedTab == MusicFilterTab.ALL_SONGS,
-                    onClick = { selectedTab = MusicFilterTab.ALL_SONGS },
-                    label = {
-                        Text(
-                            text = "All MP3s (${tracks.size})",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.MusicNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    modifier = Modifier.testTag("music_tab_all")
-                )
-
-                FilterChip(
-                    selected = selectedTab == MusicFilterTab.FAVORITES,
-                    onClick = { selectedTab = MusicFilterTab.FAVORITES },
-                    label = {
-                        Text(
-                            text = "Favourites ($favoriteCount)",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (selectedTab == MusicFilterTab.FAVORITES) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = null,
-                            tint = if (selectedTab == MusicFilterTab.FAVORITES) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Color(0xFFEF4444).copy(alpha = 0.16f),
-                        selectedLabelColor = Color(0xFFEF4444)
-                    ),
-                    modifier = Modifier.testTag("music_tab_favorites")
-                )
+                MusicSection.entries.forEach { tab ->
+                    val selected = section == tab
+                    val label = when (tab) {
+                        MusicSection.TRACKS -> "Tracks (${tracks.size})"
+                        MusicSection.FAVORITES -> "Favourites ($favoriteCount)"
+                        else -> tab.label
+                    }
+                    Text(
+                        text = label,
+                        fontSize = 16.sp,
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                        color = if (selected) Color(0xFFE2E2E2) else Color(0xFFC6C6C6),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(if (selected) Color(0xFF474747) else Color.Transparent)
+                            .clickable {
+                                section = tab
+                                openedGroup = null
+                                selectedTab = if (tab == MusicSection.FAVORITES) MusicFilterTab.FAVORITES else MusicFilterTab.ALL_SONGS
+                            }
+                            .padding(horizontal = 16.dp, vertical = 9.dp)
+                            .testTag(
+                                when (tab) {
+                                    MusicSection.TRACKS -> "music_tab_all"
+                                    MusicSection.FAVORITES -> "music_tab_favorites"
+                                    else -> "music_tab_${tab.name.lowercase()}"
+                                }
+                            )
+                    )
+                }
             }
         }
 
@@ -407,6 +445,54 @@ fun MusicPlayerScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            } else if (isGroupSection && openedGroup == null) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("music_groups_list"),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    itemsIndexed(items = groupRows, key = { _, row -> "grp_${section.name}_${row.first}" }) { _, row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { openedGroup = row.first }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(if (section == MusicSection.ARTISTS) 28.dp else 14.dp))
+                                    .background(Color(0xFF2A2A2A))
+                            ) {
+                                Icon(
+                                    imageVector = if (section == MusicSection.FOLDERS) Icons.Filled.FolderOpen else Icons.Filled.MusicNote,
+                                    contentDescription = null,
+                                    tint = Color(0xFFC6C6C6),
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = row.first,
+                                    fontSize = 17.sp,
+                                    color = Color(0xFFE2E2E2),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (row.second == 1) "1 song" else "${row.second} songs",
+                                    fontSize = 14.sp,
+                                    color = Color(0xFFC6C6C6)
+                                )
+                            }
+                        }
+                    }
                 }
             } else if (filteredTracks.isEmpty()) {
                 Card(
@@ -431,12 +517,12 @@ fun MusicPlayerScreen(
                             modifier = Modifier
                                 .size(64.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFEC4899).copy(alpha = 0.15f))
+                                .background(Color(0xFF6FA8FF).copy(alpha = 0.15f))
                         ) {
                             Icon(
                                 imageVector = if (selectedTab == MusicFilterTab.FAVORITES) Icons.Filled.FavoriteBorder else Icons.Filled.MusicNote,
                                 contentDescription = null,
-                                tint = Color(0xFFEC4899),
+                                tint = Color(0xFF6FA8FF),
                                 modifier = Modifier.size(32.dp)
                             )
                         }
@@ -525,7 +611,7 @@ fun MusicPlayerScreen(
                         .fillMaxSize()
                         .testTag("music_tracks_list"),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
                     itemsIndexed(
                         items = filteredTracks,
@@ -598,18 +684,11 @@ private fun MusicTrackRowCard(
     onToggleFavorite: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = if (isCurrentTrack) {
-            Color(0xFFEC4899).copy(alpha = 0.14f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        },
-        border = if (isCurrentTrack) {
-            androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEC4899).copy(alpha = 0.6f))
-        } else null,
+        shape = RoundedCornerShape(20.dp),
+        color = if (isCurrentTrack) Color(0xFF2A2A2A) else Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onPlayClick)
             .testTag("music_track_row_$index")
     ) {
@@ -623,11 +702,11 @@ private fun MusicTrackRowCard(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         if (isCurrentTrack) {
-                            Brush.verticalGradient(listOf(Color(0xFFEC4899), Color(0xFF8B5CF6)))
+                            Brush.verticalGradient(listOf(Color(0xFF6FA8FF), Color(0xFF3E6FD9)))
                         } else {
                             Brush.verticalGradient(
                                 listOf(
@@ -656,9 +735,9 @@ private fun MusicTrackRowCard(
             ) {
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isCurrentTrack) Color(0xFFEC4899) else MaterialTheme.colorScheme.onSurface,
+                    fontSize = 17.sp,
+                    fontWeight = if (isCurrentTrack) FontWeight.Medium else FontWeight.Normal,
+                    color = if (isCurrentTrack) Color(0xFF6FA8FF) else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -668,8 +747,8 @@ private fun MusicTrackRowCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "${track.artist} • ${track.folderName}",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = track.artist,
+                        fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -677,8 +756,8 @@ private fun MusicTrackRowCard(
                     )
                     if (track.durationMs > 0L) {
                         Text(
-                            text = "• ${formatMusicDuration(track.durationMs)}",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "\u2022 ${formatMusicDuration(track.durationMs)}",
+                            fontSize = 14.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -728,17 +807,107 @@ private fun NowPlayingControlDeck(
         tonalElevation = 8.dp,
         shadowElevation = 12.dp,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = Color(0xFF2A2A2A),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("music_now_playing_deck")
     ) {
+        var expanded by remember { mutableStateOf(false) }
+        if (!expanded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = true }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF1F1F1F))
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
+                        contentDescription = null,
+                        tint = Color(0xFF6FA8FF),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = currentTrack?.title ?: "Select a song to play",
+                        fontSize = 16.sp,
+                        color = Color(0xFFE2E2E2),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = currentTrack?.artist ?: "Tap a track in the list",
+                        fontSize = 13.sp,
+                        color = Color(0xFFC6C6C6),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(
+                    onClick = onPlayPause,
+                    enabled = currentTrack != null,
+                    modifier = Modifier.testTag("music_mini_play_pause_btn")
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = Color(0xFFE2E2E2),
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onNext,
+                    enabled = currentTrack != null
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SkipNext,
+                        contentDescription = "Next Track",
+                        tint = Color(0xFFE2E2E2),
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        } else
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Collapse handle + large album art tile (Samsung Music full player)
+            Box(
+                modifier = Modifier
+                    .size(width = 44.dp, height = 5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xFF474747))
+                    .clickable { expanded = false }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(180.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xFF1F1F1F))
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Filled.GraphicEq else Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = Color(0xFF6FA8FF),
+                    modifier = Modifier.size(72.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             // Top Row: Track info + Favourite Heart Toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -757,7 +926,7 @@ private fun NowPlayingControlDeck(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color(0xFFEC4899), Color(0xFF8B5CF6))
+                                    colors = listOf(Color(0xFF6FA8FF), Color(0xFF3E6FD9))
                                 )
                             )
                     ) {
@@ -819,8 +988,8 @@ private fun NowPlayingControlDeck(
                     },
                     enabled = currentTrack != null,
                     colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFFEC4899),
-                        activeTrackColor = Color(0xFFEC4899)
+                        thumbColor = Color(0xFF6FA8FF),
+                        activeTrackColor = Color(0xFF6FA8FF)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -866,7 +1035,7 @@ private fun NowPlayingControlDeck(
                     Icon(
                         imageVector = Icons.Filled.Shuffle,
                         contentDescription = "Toggle Shuffle",
-                        tint = if (isShuffle) Color(0xFFEC4899) else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (isShuffle) Color(0xFF6FA8FF) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -888,7 +1057,7 @@ private fun NowPlayingControlDeck(
                     onClick = onPlayPause,
                     enabled = currentTrack != null,
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = Color(0xFFEC4899),
+                        containerColor = Color(0xFF6FA8FF),
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -925,7 +1094,7 @@ private fun NowPlayingControlDeck(
                     Icon(
                         imageVector = if (isRepeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                         contentDescription = "Toggle Repeat",
-                        tint = if (isRepeatOne) Color(0xFFEC4899) else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (isRepeatOne) Color(0xFF6FA8FF) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

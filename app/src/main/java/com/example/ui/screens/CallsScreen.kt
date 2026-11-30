@@ -256,7 +256,7 @@ fun CallsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF1C1C1C))
+            .background(Color(0xFF1F1F1F))
             .testTag("calls_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -267,7 +267,7 @@ fun CallsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF2B2B2B)
+                    color = Color(0xFF2A2A2A)
                 ) {
                     Row(
                         modifier = Modifier
@@ -332,7 +332,7 @@ fun CallsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF2B2B2B)
+                    color = Color(0xFF2A2A2A)
                 ) {
                     Row(
                         modifier = Modifier
@@ -410,7 +410,7 @@ fun CallsScreen(
                                 .clip(RoundedCornerShape(20.dp))
                                 .clickable { onFilterChange(f) },
                             shape = RoundedCornerShape(20.dp),
-                            color = if (isSelected) Color(0xFF3C3C3C) else Color(0xFF1C1C1C)
+                            color = if (isSelected) Color(0xFF474747) else Color(0xFF1F1F1F)
                         ) {
                             Text(
                                 text = label,
@@ -588,14 +588,14 @@ fun CallsScreen(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(300.dp)
-                    .background(Color(0xFF1C1C1C))
+                    .background(Color(0xFF1F1F1F))
                     .padding(horizontal = 12.dp, vertical = 20.dp)
                     .testTag("phone_drawer")
             ) {
                 Text(
                     text = "Phone",
                     fontSize = 26.sp,
-                    color = Color(0xFFE3E3E3),
+                    color = Color(0xFFE2E2E2),
                     modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 24.dp)
                 )
                 PhoneDrawerItem(Icons.Filled.Person, "Contacts") {
@@ -641,7 +641,7 @@ fun CallsScreen(
                     Text("Cancel", color = Color(0xFFB0B0B4))
                 }
             },
-            containerColor = Color(0xFF2B2B2B)
+            containerColor = Color(0xFF2A2A2A)
         )
     }
 
@@ -674,7 +674,7 @@ fun CallsScreen(
                     Text("Cancel", color = Color(0xFFB0B0B4))
                 }
             },
-            containerColor = Color(0xFF2B2B2B)
+            containerColor = Color(0xFF2A2A2A)
         )
     }
 
@@ -800,7 +800,7 @@ private fun RecentsCallCard(
             .testTag("call_item_${entry.id}"),
         shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) Color(0xFF3C3C3C) else Color(0xFF2B2B2B)
+            containerColor = if (isSelected) Color(0xFF474747) else Color(0xFF2A2A2A)
         )
     ) {
         Column(
@@ -848,7 +848,7 @@ private fun RecentsCallCard(
                             text = titleText,
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Normal,
-                            color = Color(0xFFE3E3E3),
+                            color = Color(0xFFE2E2E2),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -884,7 +884,7 @@ private fun RecentsCallCard(
                         Text(
                             text = simName,
                             fontSize = 14.sp,
-                            color = Color(0xFFF48FB1),
+                            color = Color(0xFFFF8BCB),
                             fontWeight = FontWeight.Normal
                         )
                     }
@@ -938,13 +938,13 @@ private fun RecentsCallCard(
                     Text(
                         text = entry.formattedTimeOfDay,
                         fontSize = 16.sp,
-                        color = Color(0xFFE3E3E3),
+                        color = Color(0xFFE2E2E2),
                         modifier = Modifier.padding(start = 2.dp)
                     )
                     Text(
                         text = "See more in History",
                         fontSize = 14.sp,
-                        color = Color(0xFFC4C7C5),
+                        color = Color(0xFFC6C6C6),
                         modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 10.dp)
                     )
                     Surface(
@@ -953,7 +953,7 @@ private fun RecentsCallCard(
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(onClick = onMessageClick),
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1C1C1C)
+                        color = Color(0xFF1F1F1F)
                     ) {
                         Row(
                             modifier = Modifier
@@ -985,7 +985,7 @@ private fun RecentsCallCard(
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(onClick = onHistoryClick),
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1C1C1C)
+                        color = Color(0xFF1F1F1F)
                     ) {
                         Row(
                             modifier = Modifier
@@ -1092,7 +1092,7 @@ fun ContactHistoryView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF1C1C1C))
+            .background(Color(0xFF1F1F1F))
             .testTag("contact_history_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -1181,7 +1181,7 @@ fun ContactHistoryView(
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1C1C1C))
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1F1F1F))
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1294,7 +1294,7 @@ fun ContactHistoryView(
                         .clip(RoundedCornerShape(26.dp))
                         .clickable { onMessage(contactCall.number, contactCall.displayName) },
                     shape = RoundedCornerShape(26.dp),
-                    color = Color(0xFF1C1C1C)
+                    color = Color(0xFF1F1F1F)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxSize(),
@@ -1337,7 +1337,7 @@ private fun PhoneDrawerItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE3E3E3), modifier = Modifier.size(24.dp))
-        Text(text = label, fontSize = 17.sp, color = Color(0xFFE3E3E3))
+        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE2E2E2), modifier = Modifier.size(24.dp))
+        Text(text = label, fontSize = 17.sp, color = Color(0xFFE2E2E2))
     }
 }

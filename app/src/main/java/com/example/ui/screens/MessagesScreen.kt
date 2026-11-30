@@ -147,7 +147,7 @@ fun MessagesScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFF1C1C1C))) {
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF1F1F1F))) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Selection Action Bar
             if (isSelectionMode) {
@@ -195,14 +195,14 @@ fun MessagesScreen(
                     Text(
                         text = "Messages",
                         fontSize = 26.sp,
-                        color = Color(0xFFE3E3E3),
+                        color = Color(0xFFE2E2E2),
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { showSearchField = !showSearchField }) {
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = "Search",
-                            tint = Color(0xFFE3E3E3)
+                            tint = Color(0xFFE2E2E2)
                         )
                     }
                     Box(
@@ -210,7 +210,7 @@ fun MessagesScreen(
                             .padding(start = 6.dp)
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF2B2B2B))
+                            .background(Color(0xFF2A2A2A))
                             .border(3.dp, Color(0xFF8AB4F8), CircleShape)
                             .clickable { showProfileDrawer = true }
                             .testTag("messages_profile_button"),
@@ -219,7 +219,7 @@ fun MessagesScreen(
                         Icon(
                             imageVector = Icons.Filled.Person,
                             contentDescription = "Profile",
-                            tint = Color(0xFFE3E3E3),
+                            tint = Color(0xFFE2E2E2),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -232,12 +232,12 @@ fun MessagesScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                             .testTag("search_sms_input"),
-                        placeholder = { Text("Search conversations", color = Color(0xFFC4C7C5)) },
+                        placeholder = { Text("Search conversations", color = Color(0xFFC6C6C6)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = "Search",
-                                tint = Color(0xFFC4C7C5)
+                                tint = Color(0xFFC6C6C6)
                             )
                         },
                         trailingIcon = {
@@ -246,7 +246,7 @@ fun MessagesScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Clear,
                                         contentDescription = "Clear search",
-                                        tint = Color(0xFFC4C7C5)
+                                        tint = Color(0xFFC6C6C6)
                                     )
                                 }
                             }
@@ -256,8 +256,8 @@ fun MessagesScreen(
                         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color(0xFF2B2B2B),
-                            unfocusedContainerColor = Color(0xFF2B2B2B)
+                            focusedContainerColor = Color(0xFF2A2A2A),
+                            unfocusedContainerColor = Color(0xFF2A2A2A)
                         )
                     )
                 }
@@ -348,7 +348,7 @@ fun MessagesScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 24.dp)
                     .clip(RoundedCornerShape(32.dp))
-                    .background(Color(0xFF1C1C1C))
+                    .background(Color(0xFF1F1F1F))
                     .padding(vertical = 12.dp)
                     .testTag("messages_profile_drawer")
             ) {
@@ -363,18 +363,18 @@ fun MessagesScreen(
                         modifier = Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF2B2B2B))
+                            .background(Color(0xFF2A2A2A))
                             .border(3.dp, Color(0xFF8AB4F8), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.Person, contentDescription = null, tint = Color(0xFFE3E3E3))
+                        Icon(Icons.Filled.Person, contentDescription = null, tint = Color(0xFFE2E2E2))
                     }
                     Column {
-                        Text("Messages", fontSize = 20.sp, color = Color(0xFFE3E3E3))
+                        Text("Messages", fontSize = 20.sp, color = Color(0xFFE2E2E2))
                         Text(
                             "${threads.size} conversations",
                             fontSize = 14.sp,
-                            color = Color(0xFFC4C7C5)
+                            color = Color(0xFFC6C6C6)
                         )
                     }
                 }
@@ -404,8 +404,8 @@ fun MessagesScreen(
                 .padding(20.dp)
                 .testTag("start_chat_fab"),
             shape = RoundedCornerShape(20.dp),
-            containerColor = Color(0xFFD3E3FD),
-            contentColor = Color(0xFF041E49)
+            containerColor = Color(0xFFD4D4D4),
+            contentColor = Color(0xFF000000)
         ) {
             Icon(
                 imageVector = Icons.Filled.Edit,
@@ -504,8 +504,8 @@ fun AppAlertsDrawerOverlay(
                     )
                 }
                 .testTag("app_alerts_drawer_overlay"),
-            color = MaterialTheme.colorScheme.background,
-            tonalElevation = 3.dp,
+            color = Color(0xFF1F1F1F),
+            tonalElevation = 0.dp,
             shape = shape
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -777,6 +777,32 @@ fun DeviceNotificationsWindow(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+                if (notifications.isNotEmpty()) {
+                    item(key = "clear_all_footer") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 24.dp),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF2A2A2A))
+                                    .clickable(onClick = onClearAll)
+                                    .padding(horizontal = 28.dp, vertical = 16.dp)
+                                    .testTag("clear_all_notifications_button")
+                            ) {
+                                Text(
+                                    text = "Clear all",
+                                    fontSize = 17.sp,
+                                    color = Color(0xFFE2E2E2),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -855,9 +881,9 @@ fun NotificationCard(
     }
 
     Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A2A2A)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
             .testTag("notification_card_${notification.key}")
@@ -954,7 +980,7 @@ fun SmsThreadItem(
 ) {
     val unread = !thread.read
     val avatarPalette = listOf(
-        Color(0xFFF48FB1), Color(0xFF81C995), Color(0xFFFFA45C),
+        Color(0xFFFF8BCB), Color(0xFF81C995), Color(0xFFFFA45C),
         Color(0xFF7FD6E8), Color(0xFFFFD666), Color(0xFFC6A0F6)
     )
     val avatarColor = avatarPalette[kotlin.math.abs(thread.displayName.hashCode()) % avatarPalette.size]
@@ -963,7 +989,7 @@ fun SmsThreadItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(if (isSelected) Color(0xFF2B2B2B) else Color.Transparent)
+            .background(if (isSelected) Color(0xFF2A2A2A) else Color.Transparent)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onLongPress = { onToggleSelection() },
@@ -987,13 +1013,13 @@ fun SmsThreadItem(
                 isNumberLike -> Icon(
                     Icons.Filled.Person,
                     contentDescription = null,
-                    tint = Color(0xFF1C1C1C),
+                    tint = Color(0xFF1F1F1F),
                     modifier = Modifier.size(30.dp)
                 )
                 else -> Text(
                     text = thread.displayName.first().uppercaseChar().toString(),
                     fontSize = 26.sp,
-                    color = Color(0xFF1C1C1C)
+                    color = Color(0xFF1F1F1F)
                 )
             }
         }
@@ -1008,7 +1034,7 @@ fun SmsThreadItem(
                     text = thread.displayName,
                     fontSize = 18.sp,
                     fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
-                    color = Color(0xFFE3E3E3),
+                    color = Color(0xFFE2E2E2),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -1016,7 +1042,7 @@ fun SmsThreadItem(
                 Text(
                     text = thread.formattedDate,
                     fontSize = 13.sp,
-                    color = if (unread) Color(0xFFE3E3E3) else Color(0xFFC4C7C5),
+                    color = if (unread) Color(0xFFE2E2E2) else Color(0xFFC6C6C6),
                     fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier.padding(start = 8.dp)
                 )
@@ -1029,7 +1055,7 @@ fun SmsThreadItem(
                 Text(
                     text = thread.snippet,
                     fontSize = 15.sp,
-                    color = if (unread) Color(0xFFE3E3E3) else Color(0xFFC4C7C5),
+                    color = if (unread) Color(0xFFE2E2E2) else Color(0xFFC6C6C6),
                     fontWeight = if (unread) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1040,12 +1066,12 @@ fun SmsThreadItem(
                         modifier = Modifier
                             .padding(start = 8.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFA8C7FA))
+                            .background(Color(0xFFD4D4D4))
                     ) {
                         Text(
                             text = thread.unreadCount.toString(),
                             fontSize = 12.sp,
-                            color = Color(0xFF062E6F),
+                            color = Color(0xFF131313),
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
@@ -1069,7 +1095,7 @@ private fun MessagesDrawerItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE3E3E3), modifier = Modifier.size(24.dp))
-        Text(text = label, fontSize = 17.sp, color = Color(0xFFE3E3E3))
+        Icon(imageVector = icon, contentDescription = null, tint = Color(0xFFE2E2E2), modifier = Modifier.size(24.dp))
+        Text(text = label, fontSize = 17.sp, color = Color(0xFFE2E2E2))
     }
 }

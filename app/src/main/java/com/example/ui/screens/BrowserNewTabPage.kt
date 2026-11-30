@@ -206,7 +206,7 @@ fun ChromeNewTabPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xE61C1C1C))
+                    .background(Color(0xE61F1F1F))
                     .padding(vertical = 16.dp)
             ) {
                 Row(
@@ -228,19 +228,19 @@ fun ChromeNewTabPage(
                                 modifier = Modifier
                                     .size(56.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF2B2B2B)),
+                                    .background(Color(0xFF2A2A2A)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = sc.label.take(1).uppercase(),
-                                    color = Color(0xFFE3E3E3),
+                                    color = Color(0xFFE2E2E2),
                                     fontSize = 22.sp
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = sc.label,
-                                color = Color(0xFFC4C7C5),
+                                color = Color(0xFFC6C6C6),
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -257,12 +257,12 @@ fun ChromeNewTabPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xE61C1C1C))
+                    .background(Color(0xE61F1F1F))
                     .padding(20.dp)
             ) {
                 Text(
                     text = "Passwords",
-                    color = Color(0xFFC4C7C5),
+                    color = Color(0xFFC6C6C6),
                     fontSize = 15.sp
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -287,12 +287,12 @@ fun ChromeNewTabPage(
                     Column {
                         Text(
                             text = if (savedPasswordCount == 1) "1 saved password" else "$savedPasswordCount saved passwords",
-                            color = Color(0xFFE3E3E3),
+                            color = Color(0xFFE2E2E2),
                             fontSize = 19.sp
                         )
                         Text(
                             text = "Stored on this device",
-                            color = Color(0xFFC4C7C5),
+                            color = Color(0xFFC6C6C6),
                             fontSize = 14.sp
                         )
                     }
@@ -308,7 +308,7 @@ fun ChromeNewTabPage(
                 ) {
                     Text(
                         text = "Manage passwords",
-                        color = Color(0xFF0B3818),
+                        color = Color(0xFF10281A),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium
                     )
