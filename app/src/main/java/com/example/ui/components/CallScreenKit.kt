@@ -129,27 +129,21 @@ fun CallHeader(
     }
 }
 
-/** Big round avatar with the contact's initial. */
+/** Big round avatar: contact photo if the contact has one, otherwise the initial. */
 @Composable
 fun CallAvatar(
     name: String,
     modifier: Modifier = Modifier,
     size: Dp = 158.dp
 ) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(CallUi.avatarColor(name)),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = CallUi.avatarInitial(name),
-            color = Color(0xFFFFF3EC),
-            fontSize = (size.value * 0.62f).sp,
-            fontWeight = FontWeight.Normal
-        )
-    }
+    PhotoAvatar(
+        name = name,
+        size = size,
+        background = CallUi.avatarColor(name),
+        modifier = modifier,
+        letterColor = Color(0xFFFFF8F5),
+        fontSize = (size.value * 0.62f).sp
+    )
 }
 
 /** Rounded bottom panel that holds the call controls. */

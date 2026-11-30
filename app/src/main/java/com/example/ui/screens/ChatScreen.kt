@@ -299,19 +299,13 @@ fun ChatScreen(
                             Color(0xFFFF9B45), Color(0xFF7FD6C2), Color(0xFFC6A0F6),
                             Color(0xFF8AB4F8), Color(0xFFF6A5C0)
                         )
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(chatAvatarColors[kotlin.math.abs(thread.displayName.hashCode()) % chatAvatarColors.size]),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = thread.displayName.trim().firstOrNull { it.isLetter() }?.uppercaseChar()?.toString() ?: "#",
-                                color = Color(0xFF1F1F1F),
-                                fontSize = 24.sp
-                            )
-                        }
+                        com.example.ui.components.PhotoAvatar(
+                            name = thread.displayName,
+                            size = 48.dp,
+                            background = chatAvatarColors[kotlin.math.abs(thread.displayName.hashCode()) % chatAvatarColors.size],
+                            letterColor = Color(0xFF1F1F1F),
+                            fontSize = 24.sp
+                        )
                         Text(
                             text = thread.displayName,
                             fontSize = 22.sp,

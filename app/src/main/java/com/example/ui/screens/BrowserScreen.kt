@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.PhoneAndroid
 import com.example.ui.components.PasswordManagerDialog
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartDisplay
@@ -504,6 +505,7 @@ fun BrowserScreen(
     var urlInputText by remember { mutableStateOf(currentTab?.url ?: "https://www.google.com") }
     var activeWebView by remember { mutableStateOf<WebView?>(null) }
     var showMenu by remember { mutableStateOf(false) }
+    var showChromeSettings by remember { mutableStateOf(false) }
     var customView by remember { mutableStateOf<android.view.View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     var videoScaleMode by remember { mutableStateOf(BrowserVideoScaleMode.FIT) }
@@ -920,8 +922,45 @@ fun BrowserScreen(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
                             shape = RoundedCornerShape(24.dp),
-                            containerColor = Color(0xFF2A2A2A)
+                            containerColor = Color(0xFF363B32)
                         ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                ChromeMenuRoundIcon(
+                                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                    description = "Back",
+                                    enabled = activeWebView?.canGoBack() == true
+                                ) {
+                                    showMenu = false
+                                    activeWebView?.goBack()
+                                }
+                                ChromeMenuRoundIcon(
+                                    icon = Icons.AutoMirrored.Filled.ArrowForward,
+                                    description = "Forward",
+                                    enabled = activeWebView?.canGoForward() == true
+                                ) {
+                                    showMenu = false
+                                    activeWebView?.goForward()
+                                }
+                                ChromeMenuRoundIcon(
+                                    icon = Icons.Filled.Download,
+                                    description = "Downloads"
+                                ) {
+                                    showMenu = false
+                                    onOpenDownloads()
+                                }
+                                ChromeMenuRoundIcon(
+                                    icon = Icons.Filled.Refresh,
+                                    description = "Refresh"
+                                ) {
+                                    showMenu = false
+                                    activeWebView?.reload()
+                                }
+                            }
                             DropdownMenuItem(
                                 text = { Text("New Tab") },
                                 leadingIcon = { Icon(Icons.Filled.Add, null) },
@@ -1072,6 +1111,15 @@ fun BrowserScreen(
                                     showMenu = false
                                     onSetShowHistoryDialog(true)
                                 }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Settings") },
+                                leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                                onClick = {
+                                    showMenu = false
+                                    showChromeSettings = true
+                                },
+                                modifier = Modifier.testTag("browser_menu_settings")
                             )
                         }
                     }
@@ -1464,6 +1512,31 @@ fun BrowserScreen(
         }
     }
 
+        if (showChromeSettings) {
+            ChromeSettingsPage(
+                addressBarOnTop = !isBrowserHeaderHidden,
+                savedPasswordCount = savedPasswords.size,
+                onToggleAddressBar = onToggleBrowserHeader,
+                onOpenPasswords = {
+                    showChromeSettings = false
+                    onSetShowPasswordManager(true)
+                },
+                onOpenHistory = {
+                    showChromeSettings = false
+                    onSetShowHistoryDialog(true)
+                },
+                onOpenDownloads = {
+                    showChromeSettings = false
+                    onOpenDownloads()
+                },
+                onOpenMedia = {
+                    showChromeSettings = false
+                    onSetShowMediaManager(true)
+                },
+                onClose = { showChromeSettings = false }
+            )
+        }
+
         // Floating pill to trigger Fullscreen Landscape when on YouTube or video sites
         if (!isBrowserFullscreenVideo && customView == null && currentTab != null && (currentTab.url.contains("youtube.com") || currentTab.url.contains("youtu.be") || currentTab.url.contains("vimeo.com"))) {
             Box(
@@ -1577,7 +1650,7 @@ fun BrowserScreen(
         ModalBottomSheet(
             onDismissRequest = { onSetShowTabSwitcher(false) },
             sheetState = rememberModalBottomSheetState(),
-            containerColor = Color(0xFF131313)
+            containerColor = Color(0xFF10150E)
         ) {
             Column(
                 modifier = Modifier
@@ -1620,7 +1693,7 @@ fun BrowserScreen(
                                 .testTag("tab_item_${tab.id}"),
                             shape = RoundedCornerShape(24.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isSelected) Color(0xFF90D96B) else Color(0xFF2A2A2A)
+                                containerColor = if (isSelected) Color(0xFF8DDA6D) else Color(0xFF31362E)
                             )
                         ) {
                             Row(
@@ -1635,14 +1708,14 @@ fun BrowserScreen(
                                         text = if (isNewTabUrl(tab.url)) "New tab" else tab.title.ifBlank { "New tab" },
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (isSelected) Color(0xFF10281A) else Color(0xFFE2E2E2),
+                                        color = if (isSelected) Color(0xFF0D3900) else Color(0xFFE0E4D8),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = if (isNewTabUrl(tab.url)) "Google" else tab.url,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (isSelected) Color(0xFF1E4D2B) else Color(0xFFC6C6C6),
+                                        color = if (isSelected) Color(0xFF1B5000) else Color(0xFFC0CAB7),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

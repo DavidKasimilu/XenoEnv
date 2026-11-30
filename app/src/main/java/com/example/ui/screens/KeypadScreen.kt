@@ -198,20 +198,14 @@ fun KeypadScreen(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Surface(
-                                    modifier = Modifier.size(40.dp),
-                                    shape = CircleShape,
-                                    color = avatarColor
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = contact.displayName.take(1).uppercase(),
-                                            color = Color(0xFFF2FCEF),
-                                            fontWeight = FontWeight.Normal,
-                                            fontSize = 22.sp
-                                        )
-                                    }
-                                }
+                                com.example.ui.components.PhotoAvatar(
+                                    name = contact.displayName,
+                                    size = 44.dp,
+                                    background = avatarColor,
+                                    letterColor = Color(0xFFF2FCEF),
+                                    fontSize = 22.sp,
+                                    photoUri = contact.photoUri
+                                )
 
                                 Column {
                                     Text(

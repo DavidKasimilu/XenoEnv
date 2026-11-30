@@ -478,9 +478,10 @@ fun VideoPlayerModal(
                             Text(
                                 text = videoItem.displayName,
                                 color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 20.sp,
                                 maxLines = 1,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .weight(1f)
@@ -495,55 +496,23 @@ fun VideoPlayerModal(
                             }
                         }
 
-                        // Center: rewind / play-pause / forward
-                        Row(
-                            modifier = Modifier.align(Alignment.Center),
-                            horizontalArrangement = Arrangement.spacedBy(32.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = { seekBy(-10000) },
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
-                            ) {
-                                Icon(Icons.Filled.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(30.dp))
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                                modifier = Modifier
-                                    .size(66.dp)
-                                    .clip(CircleShape)
-                                    .clickable { togglePlayPause() }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(playPauseIcon, "Play or pause", tint = Color.White, modifier = Modifier.size(38.dp))
-                                }
-                            }
-                            IconButton(
-                                onClick = { seekBy(10000) },
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
-                            ) {
-                                Icon(Icons.Filled.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(30.dp))
-                            }
-                        }
-
-                        // Bottom: time - seek bar - time - exit full screen
-                        Row(
+                        // Bottom: times, seek bar, then controls (VLC-like layout)
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .align(Alignment.BottomCenter)
                                 .background(
-                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))
+                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))
                                 )
-                                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp)
                         ) {
-                            Text(formatTime(currentPosMs), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(formatTime(currentPosMs), color = Color.White, fontSize = 15.sp)
+                                Text(formatTime(totalDurationMs), color = Color.White, fontSize = 15.sp)
+                            }
                             SeekBar(
                                 currentPosMs = currentPosMs,
                                 totalDurationMs = totalDurationMs,
@@ -552,14 +521,48 @@ fun VideoPlayerModal(
                                     videoViewRef?.seekTo(currentPosMs)
                                     isUserScrubbing = false
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            Text(formatTime(totalDurationMs), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            IconButton(
-                                onClick = { isFullscreen = false },
-                                modifier = Modifier.testTag("video_player_fullscreen_button")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Filled.FullscreenExit, "Exit full screen", tint = Color.White)
+                                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.Start) {
+                                    IconButton(onClick = { toggleMute() }) {
+                                        Icon(
+                                            imageVector = if (isMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                                            contentDescription = "Mute",
+                                            tint = Color.White
+                                        )
+                                    }
+                                    IconButton(onClick = { seekBy(-10000) }) {
+                                        Icon(Icons.Filled.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(28.dp))
+                                    }
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.Transparent,
+                                    border = androidx.compose.foundation.BorderStroke(3.dp, Color.White),
+                                    modifier = Modifier
+                                        .size(66.dp)
+                                        .clip(CircleShape)
+                                        .clickable { togglePlayPause() }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(playPauseIcon, "Play or pause", tint = Color.White, modifier = Modifier.size(36.dp))
+                                    }
+                                }
+                                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+                                    IconButton(onClick = { seekBy(10000) }) {
+                                        Icon(Icons.Filled.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(28.dp))
+                                    }
+                                    IconButton(
+                                        onClick = { isFullscreen = false },
+                                        modifier = Modifier.testTag("video_player_fullscreen_button")
+                                    ) {
+                                        Icon(Icons.Filled.FullscreenExit, "Exit full screen", tint = Color.White)
+                                    }
+                                }
                             }
                         }
                     }
@@ -607,7 +610,7 @@ fun VideoPlayerModal(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(formatTime(currentPosMs), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(formatTime(currentPosMs), color = Color.White, fontSize = 14.sp)
                     SeekBar(
                         currentPosMs = currentPosMs,
                         totalDurationMs = totalDurationMs,
@@ -618,7 +621,7 @@ fun VideoPlayerModal(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    Text(formatTime(totalDurationMs), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(formatTime(totalDurationMs), color = Color.White, fontSize = 14.sp)
                 }
 
                 Row(
@@ -646,15 +649,16 @@ fun VideoPlayerModal(
                     }
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = Color.Transparent,
+                        border = androidx.compose.foundation.BorderStroke(3.dp, Color.White),
                         modifier = Modifier
-                            .size(60.dp)
+                            .size(64.dp)
                             .clip(CircleShape)
                             .clickable { togglePlayPause() }
                             .testTag("video_player_play_pause")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(playPauseIcon, "Play or pause", tint = Color.White, modifier = Modifier.size(34.dp))
+                            Icon(playPauseIcon, "Play or pause", tint = Color.White, modifier = Modifier.size(36.dp))
                         }
                     }
                     IconButton(
@@ -715,9 +719,9 @@ private fun SeekBar(
         onValueChangeFinished = onScrubFinished,
         modifier = modifier.testTag("video_player_seek_slider"),
         colors = SliderDefaults.colors(
-            thumbColor = MaterialTheme.colorScheme.primary,
-            activeTrackColor = MaterialTheme.colorScheme.primary,
-            inactiveTrackColor = Color.White.copy(alpha = 0.35f)
+            thumbColor = Color(0xFFFF6D00),
+            activeTrackColor = Color(0xFFFF6D00),
+            inactiveTrackColor = Color(0xFF5A5A5A)
         )
     )
 }

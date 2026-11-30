@@ -57,6 +57,8 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -208,6 +210,7 @@ fun CallsScreen(
             onBack = { selectedCallForHistory = null },
             onCall = { num, name -> placeCall(num, name) },
             onMessage = { num, name -> onStartSms(num, name) },
+            onDeleteHistory = { logs -> logs.forEach { onDeleteCall(it) } },
             modifier = modifier
         )
         return
@@ -828,20 +831,13 @@ private fun RecentsCallCard(
                         )
                     }
 
-                    Surface(
-                        modifier = Modifier.size(46.dp),
-                        shape = CircleShape,
-                        color = avatarColor
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = entry.displayName.take(1).uppercase(),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp
-                            )
-                        }
-                    }
+                    com.example.ui.components.PhotoAvatar(
+                        name = entry.displayName,
+                        size = 46.dp,
+                        background = avatarColor,
+                        letterColor = Color(0xFFFFF8F5),
+                        fontSize = 22.sp
+                    )
 
                     Column {
                         Text(
@@ -1057,9 +1053,12 @@ fun ContactHistoryView(
     onBack: () -> Unit,
     onCall: (String, String?) -> Unit,
     onMessage: (String, String?) -> Unit,
+    onDeleteHistory: (List<CallLogEntry>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler { onBack() }
+    val historyContext = LocalContext.current
+    var showHistoryMenu by remember { mutableStateOf(false) }
 
     val contactLogs = remember(contactCall, allLogs) {
         val cleanTarget = contactCall.number.filter { it.isDigit() }
@@ -1116,42 +1115,77 @@ fun ContactHistoryView(
                         )
                     }
 
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = CircleShape,
-                        color = Color(0xFFC62828)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = contactCall.displayName.take(1).uppercase(),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
-                        }
-                    }
+                    com.example.ui.components.PhotoAvatar(
+                        name = contactCall.displayName,
+                        size = 52.dp,
+                        background = com.example.ui.components.CallUi.avatarColor(contactCall.displayName),
+                        letterColor = Color(0xFFFFF8F5),
+                        fontSize = 26.sp
+                    )
 
                     Column {
                         Text(
                             text = contactCall.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color(0xFFE2E2E2)
                         )
                         Text(
-                            text = "Mobile • ${contactCall.number}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF9E9E9E)
+                            text = "Mobile \u2022 ${contactCall.number}",
+                            fontSize = 16.sp,
+                            color = Color(0xFFC6C6C6)
                         )
                     }
                 }
 
-                IconButton(onClick = { /* More options */ }) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "Options",
-                        tint = Color.White
-                    )
+                Box {
+                    IconButton(onClick = { showHistoryMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = "Options",
+                            tint = Color(0xFFE2E2E2)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showHistoryMenu,
+                        onDismissRequest = { showHistoryMenu = false },
+                        shape = RoundedCornerShape(24.dp),
+                        containerColor = Color(0xFF2A2A2A)
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Copy number", fontSize = 17.sp) },
+                            onClick = {
+                                showHistoryMenu = false
+                                try {
+                                    val cm = historyContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Phone number", contactCall.number))
+                                    android.widget.Toast.makeText(historyContext, "Number copied", android.widget.Toast.LENGTH_SHORT).show()
+                                } catch (_: Exception) {}
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Edit number before call", fontSize = 17.sp) },
+                            onClick = {
+                                showHistoryMenu = false
+                                try {
+                                    historyContext.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_DIAL,
+                                            android.net.Uri.parse("tel:" + android.net.Uri.encode(contactCall.number))
+                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                } catch (_: Exception) {}
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete history", fontSize = 17.sp) },
+                            onClick = {
+                                showHistoryMenu = false
+                                onDeleteHistory(contactLogs)
+                                onBack()
+                            }
+                        )
+                    }
                 }
             }
 
@@ -1163,30 +1197,35 @@ fun ContactHistoryView(
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 96.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(bottom = 110.dp)
             ) {
                 groupedContactLogs.forEach { (section, logs) ->
                     item(key = "hist_sec_$section") {
                         Text(
                             text = section,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFB0B0B4),
-                            modifier = Modifier.padding(vertical = 6.dp)
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = Color(0xFFE2E2E2),
+                            modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 10.dp)
                         )
                     }
 
-                    items(logs, key = { "hist_log_${it.id}_${it.date}" }) { log ->
+                    itemsIndexed(logs, key = { _, it -> "hist_log_${it.id}_${it.date}" }) { logIndex, log ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1F1F1F))
+                            shape = RoundedCornerShape(
+                                topStart = if (logIndex == 0) 24.dp else 4.dp,
+                                topEnd = if (logIndex == 0) 24.dp else 4.dp,
+                                bottomStart = if (logIndex == logs.lastIndex) 24.dp else 4.dp,
+                                bottomEnd = if (logIndex == logs.lastIndex) 24.dp else 4.dp
+                            ),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF2A2A2A))
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(horizontal = 20.dp, vertical = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -1212,16 +1251,16 @@ fun ContactHistoryView(
                                                 CallType.MISSED, CallType.REJECTED -> "Missed call"
                                                 else -> "Incoming call"
                                             },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White
+                                            fontSize = 19.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            color = Color(0xFFE2E2E2)
                                         )
 
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 text = log.formattedTimeOfDay,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = Color(0xFF9E9E9E)
+                                                fontSize = 16.sp,
+                                                color = Color(0xFFC6C6C6)
                                             )
                                             val simName = remember(log.simSlot, log.simName, availableSims) {
                                                 log.simName?.takeIf { it.isNotBlank() }
@@ -1231,9 +1270,9 @@ fun ContactHistoryView(
                                             }
                                             Text(
                                                 text = simName,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFFFF4081),
-                                                fontWeight = FontWeight.Medium
+                                                fontSize = 16.sp,
+                                                color = Color(0xFFFF8BCB),
+                                                fontWeight = FontWeight.Normal
                                             )
                                         }
                                     }
@@ -1241,8 +1280,8 @@ fun ContactHistoryView(
 
                                 Text(
                                     text = if (log.durationSeconds > 0) log.formattedDuration else "Missed",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF9E9E9E)
+                                    fontSize = 16.sp,
+                                    color = Color(0xFFC6C6C6)
                                 )
                             }
                         }
@@ -1256,8 +1295,8 @@ fun ContactHistoryView(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),
-            color = Color(0xFF18181C),
-            tonalElevation = 8.dp
+            color = Color(0xFF1B1B1B),
+            tonalElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier
@@ -1274,14 +1313,14 @@ fun ContactHistoryView(
                         .clip(RoundedCornerShape(26.dp))
                         .clickable { onCall(contactCall.number, contactCall.displayName) },
                     shape = RoundedCornerShape(26.dp),
-                    color = Color(0xFF4CAF50)
+                    color = Color(0xFF5BB974)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Filled.Call,
                             contentDescription = "Call",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
+                            tint = Color(0xFF10281A),
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }

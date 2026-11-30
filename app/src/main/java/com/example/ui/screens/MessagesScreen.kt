@@ -1001,27 +1001,39 @@ fun SmsThreadItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(if (isSelected) Color(0xFFA8C7FA) else avatarColor),
-            contentAlignment = Alignment.Center
-        ) {
-            when {
-                isSelected -> Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color(0xFF062E6F))
-                isNumberLike -> Icon(
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFD4D4D4)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color(0xFF131313))
+            }
+        } else if (isNumberLike && com.example.ui.components.ContactPhotoRegistry.lookup(thread.displayName) == null) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(avatarColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
                     Icons.Filled.Person,
                     contentDescription = null,
                     tint = Color(0xFF1F1F1F),
                     modifier = Modifier.size(30.dp)
                 )
-                else -> Text(
-                    text = thread.displayName.first().uppercaseChar().toString(),
-                    fontSize = 26.sp,
-                    color = Color(0xFF1F1F1F)
-                )
             }
+        } else {
+            com.example.ui.components.PhotoAvatar(
+                name = thread.displayName,
+                size = 56.dp,
+                background = avatarColor,
+                letterColor = Color(0xFF1F1F1F),
+                fontSize = 26.sp
+            )
         }
 
         Column(modifier = Modifier.weight(1f)) {

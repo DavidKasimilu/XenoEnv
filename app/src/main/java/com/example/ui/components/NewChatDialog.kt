@@ -292,17 +292,11 @@ private fun ChatAvatarCircle(name: String, seed: String) {
         Color(0xFFFF63B8), Color(0xFFFA903E), Color(0xFF7FD6C2),
         Color(0xFFB8965D), Color(0xFF8AB4F8), Color(0xFFC6A0F6)
     )
-    Box(
-        modifier = Modifier
-            .size(46.dp)
-            .clip(CircleShape)
-            .background(palette[kotlin.math.abs(seed.hashCode()) % palette.size]),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = name.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#",
-            fontSize = 22.sp,
-            color = Color(0xFF1F1F1F)
-        )
-    }
+    PhotoAvatar(
+        name = name,
+        size = 46.dp,
+        background = palette[kotlin.math.abs(seed.hashCode()) % palette.size],
+        letterColor = Color(0xFF1F1F1F),
+        fontSize = 22.sp
+    )
 }

@@ -254,6 +254,9 @@ fun XenoApp(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(uiState.contacts) {
+        com.example.ui.components.ContactPhotoRegistry.update(uiState.contacts)
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
     val callListState = androidx.compose.foundation.lazy.rememberLazyListState()

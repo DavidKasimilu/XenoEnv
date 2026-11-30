@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -65,5 +66,15 @@ fun ContactAvatar(
             fontWeight = FontWeight.Bold,
             fontSize = (size.value * 0.38f).sp
         )
+        val photoVersion = ContactPhotoRegistry.version.intValue
+        val photo = remember(nameOrNumber, photoVersion) { ContactPhotoRegistry.lookup(nameOrNumber) }
+        if (photo != null) {
+            coil.compose.AsyncImage(
+                model = photo,
+                contentDescription = nameOrNumber,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
