@@ -422,20 +422,13 @@ fun InAppSmsNotificationCard(
                 ) {
                     // App/Sender thumbnail with small chat badge
                     Box(modifier = Modifier.size(44.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF795548)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = senderInitial,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
-                        }
+                        PhotoAvatar(
+                            name = rawSender,
+                            size = 40.dp,
+                            background = CallUi.avatarColor(rawSender),
+                            letterColor = Color(0xFFFFF8F5),
+                            fontSize = 20.sp
+                        )
 
                         Box(
                             modifier = Modifier

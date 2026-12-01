@@ -2347,7 +2347,24 @@ private fun injectWhatsAppCallPlacer(view: WebView?) {
                         'html.xeno-wa-phone-ui * { -webkit-tap-highlight-color: transparent !important; } ' +
                         'html.xeno-wa-phone-ui #pane-side { overscroll-behavior: contain !important; -webkit-overflow-scrolling: touch !important; } ' +
                         'html.xeno-wa-phone-ui #main footer [contenteditable="true"] { font-size: 16px !important; } ' +
-                        'html.xeno-wa-phone-ui ::-webkit-scrollbar { width: 0 !important; height: 0 !important; }';
+                        'html.xeno-wa-phone-ui ::-webkit-scrollbar { width: 0 !important; height: 0 !important; } ' +
+                        'html.xeno-wa-phone-ui #main footer button, html.xeno-wa-phone-ui #main footer [role="button"], ' +
+                        'html.xeno-wa-phone-ui #main header button, html.xeno-wa-phone-ui #main header [role="button"], ' +
+                        'html.xeno-wa-phone-ui #side header button, html.xeno-wa-phone-ui #side header [role="button"], ' +
+                        'html.xeno-wa-phone-ui #pane-side-header button, html.xeno-wa-phone-ui [role="dialog"] header button { ' +
+                        '  min-width: 40px !important; min-height: 40px !important; display: inline-flex !important; ' +
+                        '  align-items: center !important; justify-content: center !important; flex-shrink: 0 !important; padding: 0 !important; } ' +
+                        'html.xeno-wa-phone-ui #main footer button svg, html.xeno-wa-phone-ui #main footer [role="button"] svg, ' +
+                        'html.xeno-wa-phone-ui #main header button svg, html.xeno-wa-phone-ui #main header [role="button"] svg, ' +
+                        'html.xeno-wa-phone-ui #side header button svg, html.xeno-wa-phone-ui #side header [role="button"] svg, ' +
+                        'html.xeno-wa-phone-ui #pane-side-header button svg, html.xeno-wa-phone-ui [role="dialog"] header button svg { ' +
+                        '  width: 24px !important; height: 24px !important; min-width: 24px !important; min-height: 24px !important; ' +
+                        '  max-width: 28px !important; max-height: 28px !important; flex-shrink: 0 !important; } ' +
+                        'html.xeno-wa-phone-ui #main footer [data-icon], html.xeno-wa-phone-ui #main header [data-icon], ' +
+                        'html.xeno-wa-phone-ui #side header [data-icon] { display: inline-flex !important; align-items: center !important; ' +
+                        '  justify-content: center !important; margin: 0 !important; } ' +
+                        'html.xeno-wa-phone-ui #main footer { align-items: center !important; gap: 2px !important; } ' +
+                        'html.xeno-wa-phone-ui #main footer > div, html.xeno-wa-phone-ui #main footer > div > div { align-items: center !important; }';
                     document.head.appendChild(ps);
                 }
 
@@ -2740,6 +2757,37 @@ private fun injectInstagramReelsAndScrollHelper(view: WebView?) {
                     }
                 }
 
+                // One reel per swipe with the browser's own scroll-snap (no JS scroll animation)
+                function snapReels() {
+                    try {
+                        if (location.pathname.indexOf('/reel') === -1) return;
+                        var vids = document.querySelectorAll('video');
+                        if (!vids.length) return;
+                        var vh = window.innerHeight || 800;
+                        var el = vids[0].parentElement;
+                        var scroller = null;
+                        while (el && el !== document.documentElement) {
+                            var cs = window.getComputedStyle(el);
+                            if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 20) {
+                                scroller = el;
+                                break;
+                            }
+                            el = el.parentElement;
+                        }
+                        if (!scroller) return;
+                        scroller.style.setProperty('scroll-snap-type', 'y mandatory', 'important');
+                        scroller.style.setProperty('overscroll-behavior-y', 'contain', 'important');
+                        for (var i = 0; i < vids.length; i++) {
+                            var slide = vids[i];
+                            while (slide.parentElement && slide.parentElement !== scroller) slide = slide.parentElement;
+                            if (slide.parentElement !== scroller) continue;
+                            if (slide.getBoundingClientRect().height < vh * 0.7) continue;
+                            slide.style.setProperty('scroll-snap-align', 'start', 'important');
+                            slide.style.setProperty('scroll-snap-stop', 'always', 'important');
+                        }
+                    } catch (e) {}
+                }
+
                 function optimizeInstagramVideos() {
                     var videos = document.querySelectorAll('video');
                     for (var i = 0; i < videos.length; i++) {
@@ -2775,6 +2823,7 @@ private fun injectInstagramReelsAndScrollHelper(view: WebView?) {
                 }
 
                 optimizeInstagramVideos();
+                snapReels();
 
                 if (!window.__xenoIgMutationObserver && window.MutationObserver && document.body) {
                     var throttleTimer = null;
@@ -2783,6 +2832,7 @@ private fun injectInstagramReelsAndScrollHelper(view: WebView?) {
                         throttleTimer = setTimeout(function() {
                             throttleTimer = null;
                             optimizeInstagramVideos();
+                            snapReels();
                         }, 260);
                     });
                     window.__xenoIgMutationObserver.observe(document.body, {

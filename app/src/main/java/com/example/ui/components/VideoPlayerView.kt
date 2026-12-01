@@ -75,6 +75,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.models.MediaItem
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -108,6 +116,59 @@ fun restoreAppOrientationAfterFullscreen(activity: Activity) {
         pendingOrientationReset = reset
         orientationHandler.postDelayed(reset, 700L)
     }
+}
+
+private var originalCutoutMode: Int = -1
+
+/** Immersive full screen: hide system bars, draw into the cutout and lock the orientation to the video. */
+private fun applyFullscreenWindow(activity: Activity, isLandscapeVideo: Boolean) {
+    val window = activity.window
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val attrs = window.attributes
+        if (originalCutoutMode == -1) originalCutoutMode = attrs.layoutInDisplayCutoutMode
+        window.attributes = attrs.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    controller.hide(WindowInsetsCompat.Type.systemBars())
+    // Cancel a pending "give rotation back to the system" from a previous exit
+    pendingOrientationReset?.let { orientationHandler.removeCallbacks(it) }
+    pendingOrientationReset = null
+    // Fixed orientations (not SENSOR_) so full screen works even when auto-rotate is off
+    activity.requestedOrientation = if (isLandscapeVideo) {
+        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+    } else {
+        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+}
+
+/**
+ * Puts EVERYTHING back after full screen: system bars, bar behaviour, display-cutout mode (this was
+ * the part left behind that made the app look stuck "fitted" on the screen) and orientation.
+ */
+private fun restoreWindowAfterFullscreen(activity: Activity) {
+    val window = activity.window
+    try {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.show(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val restoreMode = if (originalCutoutMode == -1) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            } else {
+                originalCutoutMode
+            }
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = restoreMode }
+            originalCutoutMode = -1
+        }
+        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.decorView.requestApplyInsets()
+    } catch (_: Exception) {
+    }
+    // Rotate back to portrait first, then hand rotation control back to the system
+    restoreAppOrientationAfterFullscreen(activity)
 }
 
 /**
@@ -149,36 +210,19 @@ fun VideoPlayerModal(
     var playbackError by remember { mutableStateOf<String?>(null) }
     var retryTrigger by remember { mutableIntStateOf(0) }
 
-    // Full screen = immersive bars + orientation that matches the video. Undone when leaving full screen.
+    // Remembers that this player changed the window, so it is ALWAYS undone, however the player is left
+    // (exit icon, Back, closing after the video ended, or the player simply leaving the screen)
+    val windowChanged = remember { mutableStateOf(false) }
+
     DisposableEffect(isFullscreen) {
-        val window = activity?.window
-        if (isFullscreen && activity != null && window != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                window.attributes = window.attributes.apply {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
-            }
-            val controller = WindowCompat.getInsetsController(window, window.decorView)
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-            // Cancel a pending "give rotation back to the system" from a previous exit
-            pendingOrientationReset?.let { orientationHandler.removeCallbacks(it) }
-            pendingOrientationReset = null
-            // Fixed orientations are used (not the SENSOR_ variants) so full screen works even
-            // when the phone's auto-rotate is turned off.
-            activity.requestedOrientation = if (videoWidth > videoHeight) {
-                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            } else {
-                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            }
+        if (isFullscreen && activity != null) {
+            applyFullscreenWindow(activity, videoWidth > videoHeight)
+            windowChanged.value = true
         }
         onDispose {
-            if (isFullscreen && activity != null && window != null) {
-                val controller = WindowCompat.getInsetsController(window, window.decorView)
-                controller.show(WindowInsetsCompat.Type.systemBars())
-                // Rotate the app back to portrait first, then hand rotation control back to the
-                // system. Going straight to UNSPECIFIED can leave the app stuck in landscape.
-                restoreAppOrientationAfterFullscreen(activity)
+            if (isFullscreen && activity != null && windowChanged.value) {
+                restoreWindowAfterFullscreen(activity)
+                windowChanged.value = false
             }
         }
     }
@@ -191,6 +235,10 @@ fun VideoPlayerModal(
             }
             videoViewRef = null
             mediaPlayerRef = null
+            if (activity != null && windowChanged.value) {
+                restoreWindowAfterFullscreen(activity)
+                windowChanged.value = false
+            }
         }
     }
 
@@ -705,6 +753,7 @@ fun VideoPlayerModal(
     }
 }
 
+/** Thin line with a small round dot showing where the video is. Tap or drag to seek. */
 @Composable
 private fun SeekBar(
     currentPosMs: Int,
@@ -713,15 +762,71 @@ private fun SeekBar(
     onScrubFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Slider(
-        value = if (totalDurationMs > 0) (currentPosMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f) else 0f,
-        onValueChange = { frac -> onScrub((frac * totalDurationMs).toInt()) },
-        onValueChangeFinished = onScrubFinished,
-        modifier = modifier.testTag("video_player_seek_slider"),
-        colors = SliderDefaults.colors(
-            thumbColor = Color(0xFFFF6D00),
-            activeTrackColor = Color(0xFFFF6D00),
-            inactiveTrackColor = Color(0xFF5A5A5A)
+    val fraction = if (totalDurationMs > 0) {
+        (currentPosMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    var widthPx by remember { mutableIntStateOf(1) }
+    val dotSize = 12.dp
+    val dotPx = with(LocalDensity.current) { dotSize.toPx() }
+    val accent = Color(0xFFFF6D00)
+
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .fillMaxWidth()
+            .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
+            .pointerInput(totalDurationMs) {
+                detectTapGestures { offset ->
+                    val f = (offset.x / widthPx).coerceIn(0f, 1f)
+                    onScrub((f * totalDurationMs).toInt())
+                    onScrubFinished()
+                }
+            }
+            .pointerInput(totalDurationMs) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        val f = (offset.x / widthPx).coerceIn(0f, 1f)
+                        onScrub((f * totalDurationMs).toInt())
+                    },
+                    onDragEnd = { onScrubFinished() },
+                    onDragCancel = { onScrubFinished() }
+                ) { change, _ ->
+                    change.consume()
+                    val f = (change.position.x / widthPx).coerceIn(0f, 1f)
+                    onScrub((f * totalDurationMs).toInt())
+                }
+            }
+            .testTag("video_player_seek_slider"),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // Thin track
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(Color(0xFF5A5A5A))
         )
-    )
+        // Played part
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction)
+                .height(2.dp)
+                .background(accent)
+        )
+        // Round dot
+        Box(
+            modifier = Modifier
+                .offset {
+                    IntOffset(
+                        (fraction * widthPx - dotPx / 2f).roundToInt().coerceIn(0, (widthPx - dotPx).roundToInt().coerceAtLeast(0)),
+                        0
+                    )
+                }
+                .size(dotSize)
+                .clip(CircleShape)
+                .background(accent)
+        )
+    }
 }

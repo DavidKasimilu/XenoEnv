@@ -13,6 +13,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
+import com.example.ui.components.PhotoViewerTopBar
+import androidx.compose.foundation.border
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -221,146 +227,178 @@ fun GalleryScreen(
 
     Box(modifier = modifier.fillMaxSize().background(Color(0xFF131313)).testTag("gallery_screen")) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
+            // Google Photos style top row: status pill, create (+), refresh, profile
+            var showPlusMenu by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Gallery",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Color(0xFF2A2A2A))
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CloudDone,
+                        contentDescription = null,
+                        tint = Color(0xFFE2E2E2),
+                        modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = "$photosCount Images • $videosCount Videos",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "${photosCount + videosCount} items",
+                        fontSize = 15.sp,
+                        color = Color(0xFFE2E2E2)
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+
+                Box {
+                    IconButton(
+                        onClick = { showPlusMenu = true },
+                        modifier = Modifier.testTag("gallery_create_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Create",
+                            tint = Color(0xFFE2E2E2),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    if (!hasVideoPermission) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 8.dp, end = 8.dp)
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFF6B6B))
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showPlusMenu,
+                        onDismissRequest = { showPlusMenu = false },
+                        shape = RoundedCornerShape(24.dp),
+                        containerColor = Color(0xFF2A2A2A)
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Take photo") },
+                            onClick = {
+                                showPlusMenu = false
+                                onOpenBuiltInCamera()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Import photo") },
+                            onClick = {
+                                showPlusMenu = false
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            modifier = Modifier.testTag("import_photo_btn")
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Import video") },
+                            onClick = {
+                                showPlusMenu = false
+                                videoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                )
+                            },
+                            modifier = Modifier.testTag("import_video_btn")
+                        )
+                        if (!hasVideoPermission) {
+                            DropdownMenuItem(
+                                text = { Text("Allow access to photos & videos") },
+                                onClick = {
+                                    showPlusMenu = false
+                                    requestVideoPermissions()
+                                },
+                                modifier = Modifier.testTag("grant_media_perm_btn")
+                            )
+                        }
+                        if (hasDemoItems && onDeleteDemoMedia != null) {
+                            DropdownMenuItem(
+                                text = { Text("Delete demo media", color = Color(0xFFFF6B6B)) },
+                                onClick = {
+                                    showPlusMenu = false
+                                    onDeleteDemoMedia()
+                                },
+                                modifier = Modifier.testTag("delete_demo_media_btn")
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = {
+                        hasVideoPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+                        } else {
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                        }
+                        onRefresh()
+                    },
+                    modifier = Modifier.testTag("refresh_gallery_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Refresh",
+                        tint = Color(0xFFE2E2E2)
                     )
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Box(
+                    modifier = Modifier
+                        .padding(start = 6.dp)
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF2A2A2A))
+                        .border(3.dp, Color(0xFF4C8DFF), CircleShape)
+                        .then(
+                            if (onClose != null) Modifier.clickable(onClick = onClose) else Modifier
+                        )
+                        .testTag("close_media_manager_btn"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (onClose != null) {
-                        FilledTonalIconButton(
-                            onClick = onClose,
-                            modifier = Modifier.testTag("close_media_manager_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Close Media"
-                            )
-                        }
-                    }
-                    // Delete demo media button if any demo pictures/videos are found
-                    if (hasDemoItems && onDeleteDemoMedia != null) {
-                        FilledTonalIconButton(
-                            onClick = onDeleteDemoMedia,
-                            modifier = Modifier.testTag("delete_demo_media_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = "Delete demo pictures and videos",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-
-                    // Import Video button
-                    FilledTonalIconButton(
-                        onClick = {
-                            videoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                            )
-                        },
-                        modifier = Modifier.testTag("import_video_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.VideoCall,
-                            contentDescription = "Import video"
-                        )
-                    }
-
-                    // Import Photo button
-                    FilledTonalIconButton(
-                        onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        modifier = Modifier.testTag("import_photo_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AddPhotoAlternate,
-                            contentDescription = "Import photo"
-                        )
-                    }
-
-                    // Refresh
-                    IconButton(
-                        onClick = {
-                            hasVideoPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
-                            } else {
-                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-                            }
-                            onRefresh()
-                        },
-                        modifier = Modifier.testTag("refresh_gallery_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Refresh"
-                        )
-                    }
-
-                    if (!hasVideoPermission) {
-                        FilledTonalIconButton(
-                            onClick = { requestVideoPermissions() },
-                            modifier = Modifier.testTag("grant_media_perm_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lock,
-                                contentDescription = "Grant storage and video permission",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = if (onClose != null) Icons.Filled.Close else Icons.Filled.Person,
+                        contentDescription = if (onClose != null) "Close Media" else "Profile",
+                        tint = Color(0xFFE2E2E2),
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
 
-            // TabRow with badges
-            TabRow(
-                selectedTabIndex = currentTab.ordinal,
-                containerColor = Color.Transparent
+            // Photos / Videos filter chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Tab(
-                    selected = currentTab == GalleryTab.IMAGES,
-                    onClick = { currentTab = GalleryTab.IMAGES },
-                    text = {
-                        Text(
-                            text = if (photosCount > 0) "Images ($photosCount)" else "Images",
-                            fontWeight = if (currentTab == GalleryTab.IMAGES) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    modifier = Modifier.testTag("gallery_tab_images")
-                )
-                Tab(
-                    selected = currentTab == GalleryTab.VIDEOS,
-                    onClick = { currentTab = GalleryTab.VIDEOS },
-                    text = {
-                        Text(
-                            text = if (videosCount > 0) "Videos ($videosCount)" else "Videos",
-                            fontWeight = if (currentTab == GalleryTab.VIDEOS) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    modifier = Modifier.testTag("gallery_tab_videos")
-                )
+                listOf(
+                    Triple(GalleryTab.IMAGES, if (photosCount > 0) "Photos ($photosCount)" else "Photos", "gallery_tab_images"),
+                    Triple(GalleryTab.VIDEOS, if (videosCount > 0) "Videos ($videosCount)" else "Videos", "gallery_tab_videos")
+                ).forEach { (tab, label, tag) ->
+                    val selected = currentTab == tab
+                    Text(
+                        text = label,
+                        fontSize = 15.sp,
+                        color = if (selected) Color(0xFFE2E2E2) else Color(0xFFC6C6C6),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (selected) Color(0xFF474747) else Color.Transparent)
+                            .clickable { currentTab = tab }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag(tag)
+                    )
+                }
             }
 
             // Main Content Area
@@ -638,117 +676,15 @@ fun GalleryScreen(
                         }
                     }
 
-                    // Top Bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .align(Alignment.TopCenter),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = { onSelectImage(null) },
-                            modifier = Modifier
-                                .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                                .testTag("close_photo_viewer_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Close",
-                                tint = Color.White
-                            )
-                        }
-
-                        if (photos.size > 1) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.Black.copy(alpha = 0.6f)
-                            ) {
-                                Text(
-                                    text = "${pagerState.currentPage + 1} / ${photos.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Bottom Bar with Title & Actions (Share and Delete)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
-                                )
-                            )
-                            .padding(horizontal = 20.dp, vertical = 20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = currentPhoto.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${currentPhoto.formattedDate} • ${currentPhoto.formattedSize}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.7f)
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    try {
-                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "image/*"
-                                            putExtra(Intent.EXTRA_STREAM, currentPhoto.uri)
-                                        }
-                                        context.startActivity(Intent.createChooser(shareIntent, "Share Photo"))
-                                    } catch (_: Exception) {}
-                                },
-                                modifier = Modifier
-                                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                                    .testTag("share_photo_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Share,
-                                    contentDescription = "Share photo",
-                                    tint = Color.White
-                                )
-                            }
-
-                            if (onDeleteMedia != null) {
-                                IconButton(
-                                    onClick = { mediaToDelete = currentPhoto },
-                                    modifier = Modifier
-                                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                                        .testTag("delete_photo_btn")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Delete,
-                                        contentDescription = "Delete photo",
-                                        tint = Color(0xFFFF6B6B)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    PhotoViewerTopBar(
+                        dateMillis = currentPhoto.dateAdded,
+                        onBack = { onSelectImage(null) },
+                        onDelete = if (onDeleteMedia != null) ({ mediaToDelete = currentPhoto }) else null,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
                 }
             }
+        }
 
         // Fullscreen Video Player Modal
         selectedVideoItem?.let { videoItem ->
@@ -824,7 +760,6 @@ fun GalleryScreen(
             }
         }
     }
-}
 }
 
 /**

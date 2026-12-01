@@ -28,6 +28,7 @@ import java.util.Locale
 
 object XenoNotificationHelper {
     const val CHANNEL_SMS_ID = "xeno_sms_channel_v2"
+    const val CHANNEL_SMS_SILENT_ID = "xeno_sms_silent_channel"
     const val CHANNEL_CALL_ID = "xeno_call_channel_v3"
     const val CHANNEL_CALL_SILENT_ID = "xeno_call_channel_silent"
     const val CHANNEL_PRIORITY_SMS_ID = "xeno_priority_vip_sms_channel"
@@ -434,9 +435,92 @@ object XenoNotificationHelper {
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
             }
 
+            val smsSilentChannel = NotificationChannel(
+                CHANNEL_SMS_SILENT_ID,
+                "Messages (app open)",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "New messages while the app is open: shown once inside the app, kept silently in the shade"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(true)
+            }
+
             notificationManager.createNotificationChannel(prioritySmsChannel)
             notificationManager.createNotificationChannel(priorityCallChannel)
+            notificationManager.createNotificationChannel(smsSilentChannel)
         }
+    }
+
+    // ---- Notification avatars -------------------------------------------------------------
+
+    private fun loadContactPhotoBitmap(context: Context, number: String): android.graphics.Bitmap? {
+        if (number.isBlank()) return null
+        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return null
+        }
+        return try {
+            val lookup = android.net.Uri.withAppendedPath(
+                android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                android.net.Uri.encode(number)
+            )
+            var photo: android.graphics.Bitmap? = null
+            context.contentResolver.query(
+                lookup,
+                arrayOf(android.provider.ContactsContract.PhoneLookup.PHOTO_URI),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val uriStr = c.getString(0)
+                    if (!uriStr.isNullOrBlank()) {
+                        context.contentResolver.openInputStream(android.net.Uri.parse(uriStr))?.use { input ->
+                            photo = android.graphics.BitmapFactory.decodeStream(input)
+                        }
+                    }
+                }
+            }
+            photo?.let { circleCrop(it, 192) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun circleCrop(src: android.graphics.Bitmap, size: Int): android.graphics.Bitmap {
+        val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
+        val side = minOf(src.width, src.height)
+        val left = (src.width - side) / 2
+        val top = (src.height - side) / 2
+        canvas.drawBitmap(
+            src,
+            android.graphics.Rect(left, top, left + side, top + side),
+            android.graphics.Rect(0, 0, size, size),
+            paint
+        )
+        return out
+    }
+
+    private fun makeInitialAvatarBitmap(name: String, initials: String, size: Int = 192): android.graphics.Bitmap {
+        val palette = intArrayOf(
+            0xFF753403.toInt(), 0xFF8A1A16.toInt(), 0xFF00522C.toInt(),
+            0xFF004E5D.toInt(), 0xFF5B3A8E.toInt(), 0xFF4F5B66.toInt()
+        )
+        val bg = palette[kotlin.math.abs(name.hashCode()) % palette.size]
+        val out = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.color = bg
+        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        paint.color = 0xFFFFF8F5.toInt()
+        paint.textSize = size * 0.46f
+        paint.textAlign = android.graphics.Paint.Align.CENTER
+        val letter = initials.take(1).uppercase().ifBlank { "#" }
+        val y = size / 2f - (paint.descent() + paint.ascent()) / 2f
+        canvas.drawText(letter, size / 2f, y, paint)
+        return out
     }
 
     fun showSmsNotification(
@@ -458,14 +542,21 @@ object XenoNotificationHelper {
             PriorityContactManager.enforceIncomingPriorityBypass(context, isCall = false)
         }
 
-        val resolvedName = if (senderName.isBlank() || senderName == senderNumber || PriorityContactManager.isSyntheticPriorityName(senderName)) {
-            resolveContactNameQuick(context, senderNumber) ?: senderNumber
-        } else {
-            senderName
-        }
+        // Saved contact name first (accurate), then the sender text (e.g. "MPESA"), then the number
+        val resolvedName = resolveContactNameQuick(context, senderNumber)
+            ?: senderName.takeIf { it.isNotBlank() && !PriorityContactManager.isSyntheticPriorityName(it) }
+            ?: senderNumber
 
         val initials = extractInitials(resolvedName, senderNumber)
         val formattedTime = formatNotificationTime()
+
+        // Avatar: the contact's photo when one is set, otherwise a colored circle with the initial
+        val avatarBitmap = loadContactPhotoBitmap(context, senderNumber)
+            ?: makeInitialAvatarBitmap(resolvedName, initials)
+
+        // ONE popup only: when the app is open in front of the user, the in-app banner is the popup
+        // and the system notification is posted silently into the shade (no heads-up, no sound).
+        val appInFront = MainActivity.isAppInForeground && !OngoingCallHelper.isScreenOffOrLocked(context)
         val displaySubtitle = if (resolvedName != senderNumber && senderNumber.isNotBlank()) {
             senderNumber
         } else {
@@ -512,23 +603,35 @@ object XenoNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val targetChannel = if (isPriority) CHANNEL_PRIORITY_SMS_ID else CHANNEL_SMS_ID
-        val notification = NotificationCompat.Builder(context, targetChannel)
+        val targetChannel = when {
+            appInFront -> CHANNEL_SMS_SILENT_ID
+            isPriority -> CHANNEL_PRIORITY_SMS_ID
+            else -> CHANNEL_SMS_ID
+        }
+        val builder = NotificationCompat.Builder(context, targetChannel)
             .setSmallIcon(android.R.drawable.sym_action_chat)
+            .setLargeIcon(avatarBitmap)
             .setContentTitle(resolvedName)
             .setContentText(body)
-            .setSubText("SMS • $formattedTime")
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setSubText(if (resolvedName != senderNumber && senderNumber.isNotBlank()) "SMS \u2022 $senderNumber \u2022 $formattedTime" else "SMS \u2022 $formattedTime")
             .setCategory(if (isPriority) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(!isPriority)
             .setContentIntent(pendingIntent)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
-            .setVibrate(if (isPriority) longArrayOf(0, 350, 120, 350, 120, 500) else longArrayOf(0, 220, 120, 220))
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(android.R.drawable.ic_menu_send, "Mark Read", markReadPendingIntent)
             .addAction(android.R.drawable.ic_menu_send, "Reply", replyPendingIntent)
-            .build()
+        if (appInFront) {
+            builder.setPriority(NotificationCompat.PRIORITY_LOW)
+                .setSilent(true)
+                .setOnlyAlertOnce(true)
+        } else {
+            builder.setPriority(NotificationCompat.PRIORITY_MAX)
+                .setOnlyAlertOnce(!isPriority)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setVibrate(if (isPriority) longArrayOf(0, 350, 120, 350, 120, 500) else longArrayOf(0, 220, 120, 220))
+        }
+        val notification = builder.build()
 
         try {
             val nm = NotificationManagerCompat.from(context)

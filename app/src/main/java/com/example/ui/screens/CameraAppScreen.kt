@@ -2,6 +2,20 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.content.Context
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Rational
+import android.view.Surface as ViewSurface
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.ViewPort
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.input.pointer.pointerInput
+import com.example.ui.components.PhotoViewerTopBar
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -83,8 +97,10 @@ import java.io.FileOutputStream
 enum class CameraAspect(val label: String, val ratio: Float, val cameraXAspect: Int) {
     RATIO_1_1("1:1", 1f, AspectRatio.RATIO_4_3),
     RATIO_4_3("4:3", 3f / 4f, AspectRatio.RATIO_4_3),
-    RATIO_16_9("16:9", 9f / 16f, AspectRatio.RATIO_16_9)
+    FULL("Full", 0f, AspectRatio.RATIO_16_9)
 }
+
+private val CameraYellow = Color(0xFFFFD400)
 
 @Composable
 fun CameraAppScreen(
@@ -117,10 +133,11 @@ fun CameraAppScreen(
     var flashOn by remember { mutableStateOf(false) }
     var isFrontCamera by remember { mutableStateOf(false) }
     var lastCapturedUri by remember { mutableStateOf<Uri?>(null) }
+    var lastCapturedMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var isCapturing by remember { mutableStateOf(false) }
     var showFullPhotoPreview by remember { mutableStateOf(false) }
 
-    // Seed last captured photo from gallery on launch so the photo box shows recent photo
+    // Seed the thumbnail with the most recent photo
     LaunchedEffect(Unit) {
         if (lastCapturedUri == null) {
             try {
@@ -128,6 +145,7 @@ fun CameraAppScreen(
                 val recent = repo.getMediaItems().firstOrNull { !it.isVideo }
                 if (recent != null) {
                     lastCapturedUri = recent.uri
+                    lastCapturedMillis = if (recent.dateAdded in 1..99_999_999_999L) recent.dateAdded * 1000L else recent.dateAdded
                 }
             } catch (_: Exception) {}
         }
@@ -143,7 +161,7 @@ fun CameraAppScreen(
         }
     }
 
-    // Toggle flash / torch
+    // Flash: torch while framing, flash on capture
     LaunchedEffect(flashOn, cameraInstance) {
         cameraInstance?.let { cam ->
             try {
@@ -157,7 +175,6 @@ fun CameraAppScreen(
         currentImageCapture?.flashMode = if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
     }
 
-    // Turn off torch on exit
     DisposableEffect(Unit) {
         onDispose {
             try {
@@ -166,7 +183,8 @@ fun CameraAppScreen(
         }
     }
 
-    // Bind Camera Provider when permission, camera lens, or aspect ratio changes
+    // Bind camera: preview + max-quality capture share one viewport so the saved photo is cropped
+    // exactly like the viewfinder (1:1, 4:3 or full screen)
     LaunchedEffect(hasCameraPermission, isFrontCamera, selectedAspect) {
         if (hasCameraPermission) {
             val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
@@ -174,21 +192,37 @@ fun CameraAppScreen(
                 try {
                     val cameraProvider = cameraProviderFuture.get()
                     val targetAspect = selectedAspect.cameraXAspect
+                    val rotation = previewView.display?.rotation ?: ViewSurface.ROTATION_0
 
                     val preview = Preview.Builder()
                         .setTargetAspectRatio(targetAspect)
+                        .setTargetRotation(rotation)
                         .build()
-                        .also {
-                            it.setSurfaceProvider(previewView.surfaceProvider)
-                        }
+                        .also { it.setSurfaceProvider(previewView.surfaceProvider) }
 
                     val imageCapture = ImageCapture.Builder()
                         .setTargetAspectRatio(targetAspect)
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .setTargetRotation(rotation)
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                        .setJpegQuality(100)
                         .setFlashMode(if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF)
                         .build()
-
                     currentImageCapture = imageCapture
+
+                    val metrics = context.resources.displayMetrics
+                    val viewportRatio = when (selectedAspect) {
+                        CameraAspect.RATIO_1_1 -> Rational(1, 1)
+                        CameraAspect.RATIO_4_3 -> Rational(3, 4)
+                        CameraAspect.FULL -> Rational(metrics.widthPixels, metrics.heightPixels)
+                    }
+                    val viewPort = ViewPort.Builder(viewportRatio, rotation)
+                        .setScaleType(ViewPort.FILL_CENTER)
+                        .build()
+                    val useCaseGroup = UseCaseGroup.Builder()
+                        .setViewPort(viewPort)
+                        .addUseCase(preview)
+                        .addUseCase(imageCapture)
+                        .build()
 
                     val cameraSelector = if (isFrontCamera) {
                         CameraSelector.DEFAULT_FRONT_CAMERA
@@ -197,12 +231,7 @@ fun CameraAppScreen(
                     }
 
                     cameraProvider.unbindAll()
-                    val cam = cameraProvider.bindToLifecycle(
-                        lifecycleOwner,
-                        cameraSelector,
-                        preview,
-                        imageCapture
-                    )
+                    val cam = cameraProvider.bindToLifecycle(lifecycleOwner, cameraSelector, useCaseGroup)
                     cameraInstance = cam
                     if (flashOn && cam.cameraInfo.hasFlashUnit()) {
                         cam.cameraControl.enableTorch(true)
@@ -222,178 +251,249 @@ fun CameraAppScreen(
         }
     }
 
+    fun capturePhoto() {
+        if (isCapturing) return
+        val capture = currentImageCapture
+        isCapturing = true
+        val photoId = System.currentTimeMillis()
+        val fileName = "IMG_$photoId.jpg"
+        val cacheFile = File(context.cacheDir, fileName)
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+
+        fun finish(uri: Uri, size: Long) {
+            isCapturing = false
+            lastCapturedUri = uri
+            lastCapturedMillis = System.currentTimeMillis()
+            val mediaItem = MediaItem(
+                id = photoId,
+                uri = uri,
+                displayName = fileName,
+                dateAdded = System.currentTimeMillis(),
+                isVideo = false,
+                durationMs = 0L,
+                size = size
+            )
+            try {
+                GalleryRepository(context).addCustomMediaItem(mediaItem)
+            } catch (_: Exception) {}
+            onPhotoCaptured(mediaItem)
+        }
+
+        if (capture == null) {
+            saveFallbackPhoto(context, cacheFile, photoId, fileName) { mediaItem ->
+                isCapturing = false
+                lastCapturedUri = mediaItem.uri
+                onPhotoCaptured(mediaItem)
+            }
+            return
+        }
+
+        // Android 10+: save straight into DCIM/Camera so the photo is permanent and shows in the gallery
+        val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
+            }
+            ImageCapture.OutputFileOptions.Builder(
+                context.contentResolver,
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                values
+            ).build()
+        } else {
+            ImageCapture.OutputFileOptions.Builder(cacheFile).build()
+        }
+
+        capture.takePicture(
+            options,
+            mainExecutor,
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                    val saved = outputFileResults.savedUri ?: Uri.fromFile(cacheFile)
+                    finish(saved, cacheFile.length())
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    exception.printStackTrace()
+                    saveFallbackPhoto(context, cacheFile, photoId, fileName) { mediaItem ->
+                        isCapturing = false
+                        lastCapturedUri = mediaItem.uri
+                        onPhotoCaptured(mediaItem)
+                    }
+                }
+            }
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
             .testTag("camera_app_screen")
     ) {
-        Column(
+        // Viewfinder
+        BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Top Bar: Back icon on start; Flash, Selfie switch next to flash, and Aspect Ratio on end
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Close Camera",
-                        tint = Color.White
-                    )
-                }
+            if (hasCameraPermission) {
+                val availableWidth = maxWidth
+                val availableHeight = maxHeight
+                val topBarSpace = 56.dp
+                val bottomSpace = 190.dp
 
-                // Top-right controls: Flash, Selfie Switch (next to flash), and Aspect Ratio
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Flashlight toggle
-                    IconButton(
-                        onClick = { flashOn = !flashOn },
-                        modifier = Modifier.testTag("camera_flash_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
-                            contentDescription = if (flashOn) "Flashlight On" else "Flashlight Off",
-                            tint = if (flashOn) Color(0xFFFFD700) else Color.White
-                        )
-                    }
-
-                    // Selfie switch icon right next to flash
-                    IconButton(
-                        onClick = { isFrontCamera = !isFrontCamera },
-                        modifier = Modifier.testTag("switch_camera_facing_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.FlipCameraAndroid,
-                            contentDescription = "Switch to Selfie or Main Camera",
-                            tint = if (isFrontCamera) Color(0xFF25D366) else Color.White
-                        )
-                    }
-
-                    // Aspect Ratio switcher pill
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color.DarkGray.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .clickable {
-                                selectedAspect = when (selectedAspect) {
-                                    CameraAspect.RATIO_4_3 -> CameraAspect.RATIO_1_1
-                                    CameraAspect.RATIO_1_1 -> CameraAspect.RATIO_16_9
-                                    CameraAspect.RATIO_16_9 -> CameraAspect.RATIO_4_3
-                                }
-                            }
-                            .testTag("camera_aspect_ratio_pill")
-                    ) {
-                        Text(
-                            text = selectedAspect.label,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-
-            // Viewfinder: Edge-to-edge preview fitting container cleanly based on selected aspect ratio
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center
-            ) {
-                if (hasCameraPermission) {
-                    val availableWidth = maxWidth
-                    val availableHeight = maxHeight
-                    val targetRatio = selectedAspect.ratio // width / height
-
-                    val (viewWidth, viewHeight) = if (availableWidth / availableHeight > targetRatio) {
-                        val h = availableHeight
-                        val w = h * targetRatio
-                        Pair(w, h)
-                    } else {
-                        val w = availableWidth
-                        val h = w / targetRatio
-                        Pair(w, h)
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(viewWidth, viewHeight)
-                            .clipToBounds(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AndroidView(
-                            factory = { previewView },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                val (viewWidth, viewHeight, topOffset) = if (selectedAspect == CameraAspect.FULL) {
+                    Triple(availableWidth, availableHeight, 0.dp)
                 } else {
-                    // Permission request UI
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(24.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.CameraAlt,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Camera Permission Required",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Grant camera permission to take photos and use the live viewfinder",
-                            color = Color.LightGray,
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(20.dp))
-                        Button(
-                            onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                        ) {
-                            Text("Grant Permission", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                    val w = availableWidth
+                    val h = w / selectedAspect.ratio
+                    val maxH = availableHeight - topBarSpace - bottomSpace
+                    val finalH = if (h > maxH) maxH else h
+                    val finalW = if (h > maxH) finalH * selectedAspect.ratio else w
+                    Triple(finalW, finalH, topBarSpace + 8.dp)
                 }
-            }
 
-            // Bottom Bar: Gallery Thumbnail, Shutter Button, and balanced spacer
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.85f))
-                    .padding(horizontal = 28.dp, vertical = 24.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Gallery Thumbnail of last taken photo with preview functionality
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF26262B))
-                        .border(1.5.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                        .clickable {
-                            if (lastCapturedUri != null) {
-                                showFullPhotoPreview = true
+                        .padding(top = topOffset)
+                        .size(viewWidth, viewHeight)
+                        .clipToBounds(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AndroidView(
+                        factory = { previewView },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(cameraInstance) {
+                                detectTapGestures { offset ->
+                                    val cam = cameraInstance
+                                    if (cam != null) {
+                                        try {
+                                            val point = previewView.meteringPointFactory.createPoint(offset.x, offset.y)
+                                            cam.cameraControl.startFocusAndMetering(
+                                                FocusMeteringAction.Builder(point).build()
+                                            )
+                                        } catch (_: Exception) {}
+                                    }
+                                }
                             }
+                    )
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CameraAlt,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.7f),
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Camera permission required",
+                        color = Color.White,
+                        fontSize = 18.sp
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Button(
+                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE2E2E2), contentColor = Color.Black)
+                    ) {
+                        Text("Allow camera")
+                    }
+                }
+            }
+        }
+
+        // Top bar (flash on the left, aspect ratio selector: 1:1 / 4:3 / Full)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .background(if (selectedAspect == CameraAspect.FULL) Color.Black.copy(alpha = 0.35f) else Color.Black)
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = { flashOn = !flashOn },
+                modifier = Modifier.testTag("camera_flash_toggle")
+            ) {
+                Icon(
+                    imageVector = if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                    contentDescription = if (flashOn) "Flash on" else "Flash off",
+                    tint = if (flashOn) CameraYellow else Color.White
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .padding(4.dp)
+                    .testTag("camera_aspect_ratio_pill"),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                CameraAspect.entries.forEach { aspect ->
+                    val selected = aspect == selectedAspect
+                    Text(
+                        text = aspect.label,
+                        fontSize = 15.sp,
+                        color = if (selected) Color.Black else Color.White,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (selected) CameraYellow else Color.Transparent)
+                            .clickable { selectedAspect = aspect }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Close camera",
+                    tint = Color.White
+                )
+            }
+        }
+
+        // Bottom: single "Capture" mode, thumbnail, shutter, flip
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(if (selectedAspect == CameraAspect.FULL) Color.Black.copy(alpha = 0.35f) else Color.Black)
+                .navigationBarsPadding()
+                .padding(bottom = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Capture",
+                color = CameraYellow,
+                fontSize = 18.sp,
+                modifier = Modifier.padding(vertical = 14.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF26262B))
+                        .border(1.5.dp, Color.White, CircleShape)
+                        .clickable {
+                            if (lastCapturedUri != null) showFullPhotoPreview = true
                         }
                         .testTag("camera_photo_preview_box"),
                     contentAlignment = Alignment.Center
@@ -401,91 +501,40 @@ fun CameraAppScreen(
                     if (lastCapturedUri != null) {
                         AsyncImage(
                             model = lastCapturedUri,
-                            contentDescription = "Preview captured photo",
+                            contentDescription = "Last photo",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Filled.PhotoCamera,
-                            contentDescription = "No photo taken yet",
+                            contentDescription = null,
                             tint = Color.LightGray,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
 
-                // Centered Shutter Button
                 Surface(
                     modifier = Modifier
-                        .size(76.dp)
-                        .clickable(enabled = !isCapturing) {
-                            val capture = currentImageCapture
-                            isCapturing = true
-                            val photoId = System.currentTimeMillis()
-                            val fileName = "IMG_$photoId.jpg"
-                            val photoFile = File(context.cacheDir, fileName)
-
-                            if (capture != null) {
-                                val outputOptions = ImageCapture.OutputFileOptions.Builder(photoFile).build()
-                                val mainExecutor = ContextCompat.getMainExecutor(context)
-
-                                capture.takePicture(
-                                    outputOptions,
-                                    mainExecutor,
-                                    object : ImageCapture.OnImageSavedCallback {
-                                        override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                                            isCapturing = false
-                                            val uri = Uri.fromFile(photoFile)
-                                            lastCapturedUri = uri
-                                            val mediaItem = MediaItem(
-                                                id = photoId,
-                                                uri = uri,
-                                                displayName = fileName,
-                                                dateAdded = System.currentTimeMillis(),
-                                                isVideo = false,
-                                                durationMs = 0L,
-                                                size = photoFile.length()
-                                            )
-                                            val repo = GalleryRepository(context)
-                                            repo.addCustomMediaItem(mediaItem)
-                                            onPhotoCaptured(mediaItem)
-                                        }
-
-                                        override fun onError(exception: ImageCaptureException) {
-                                            exception.printStackTrace()
-                                            saveFallbackPhoto(context, photoFile, photoId, fileName) { mediaItem ->
-                                                isCapturing = false
-                                                lastCapturedUri = mediaItem.uri
-                                                onPhotoCaptured(mediaItem)
-                                            }
-                                        }
-                                    }
-                                )
-                            } else {
-                                saveFallbackPhoto(context, photoFile, photoId, fileName) { mediaItem ->
-                                    isCapturing = false
-                                    lastCapturedUri = mediaItem.uri
-                                    onPhotoCaptured(mediaItem)
-                                }
-                            }
-                        }
+                        .size(66.dp)
+                        .clickable(enabled = !isCapturing) { capturePhoto() }
                         .testTag("camera_shutter_button"),
                     shape = CircleShape,
                     color = Color.Transparent,
-                    border = BorderStroke(4.dp, Color.White)
+                    border = BorderStroke(3.dp, Color.White)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(6.dp)
+                            .padding(5.dp)
                             .clip(CircleShape)
-                            .background(Color.White),
+                            .background(Color(0xFFDADADA)),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isCapturing) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(26.dp),
                                 color = Color.Black,
                                 strokeWidth = 3.dp
                             )
@@ -493,96 +542,58 @@ fun CameraAppScreen(
                     }
                 }
 
-                // Symmetric right placeholder to keep shutter button centered
-                Spacer(modifier = Modifier.size(52.dp))
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, Color.White, CircleShape)
+                        .clickable { isFrontCamera = !isFrontCamera }
+                        .testTag("switch_camera_facing_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FlipCameraAndroid,
+                        contentDescription = "Switch camera",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
         }
 
-        // Full Screen Interactive Photo Preview
+        // Photo view: Google Photos style, delete only inside the 3-dot menu
         if (showFullPhotoPreview && lastCapturedUri != null) {
-            BackHandler {
-                showFullPhotoPreview = false
-            }
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black)
                     .testTag("full_photo_preview_overlay")
             ) {
-                // Photo Image
                 AsyncImage(
                     model = lastCapturedUri,
-                    contentDescription = "Captured Photo",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 8.dp, vertical = 68.dp),
+                    contentDescription = "Captured photo",
+                    modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit
                 )
-
-                // Top controls bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .background(Color.Black.copy(alpha = 0.75f))
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { showFullPhotoPreview = false }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to camera",
-                            tint = Color.White
-                        )
-                    }
-
-                    Text(
-                        text = "Photo Preview",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Share Photo
-                        IconButton(onClick = {
-                            try {
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "image/jpeg"
-                                    putExtra(Intent.EXTRA_STREAM, lastCapturedUri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                PhotoViewerTopBar(
+                    dateMillis = lastCapturedMillis,
+                    onBack = { showFullPhotoPreview = false },
+                    onDelete = {
+                        try {
+                            val uri = lastCapturedUri
+                            if (uri != null) {
+                                if (uri.scheme == "file") {
+                                    uri.path?.let { p -> File(p).delete() }
+                                } else {
+                                    context.contentResolver.delete(uri, null, null)
                                 }
-                                context.startActivity(Intent.createChooser(shareIntent, "Share Photo"))
-                            } catch (_: Exception) {}
-                        }) {
-                            Icon(
-                                imageVector = Icons.Filled.Share,
-                                contentDescription = "Share Photo",
-                                tint = Color.White
-                            )
-                        }
-
-                        // Delete Photo
-                        IconButton(onClick = {
-                            try {
-                                lastCapturedUri?.path?.let { p ->
-                                    val f = File(p)
-                                    if (f.exists()) f.delete()
-                                }
-                            } catch (_: Exception) {}
-                            lastCapturedUri = null
-                            showFullPhotoPreview = false
-                        }) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = "Delete Photo",
-                                tint = Color(0xFFFF5252)
-                            )
-                        }
-                    }
-                }
+                            }
+                        } catch (_: Exception) {}
+                        lastCapturedUri = null
+                        showFullPhotoPreview = false
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
             }
         }
     }
