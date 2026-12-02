@@ -956,7 +956,7 @@ private fun MessageBubble(
             shape = RoundedCornerShape(24.dp),
             color = bubbleContainerColor,
             modifier = Modifier
-                .widthIn(min = 56.dp, max = 300.dp)
+                .widthIn(min = 56.dp, max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.78f).dp.coerceAtMost(520.dp))
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick

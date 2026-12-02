@@ -608,19 +608,49 @@ object XenoNotificationHelper {
             isPriority -> CHANNEL_PRIORITY_SMS_ID
             else -> CHANNEL_SMS_ID
         }
+        // Messaging layout (like Google Messages): sender avatar, sender name, full message text
+        val senderPerson = androidx.core.app.Person.Builder()
+            .setName(resolvedName)
+            .setKey(senderNumber.ifBlank { resolvedName })
+            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(avatarBitmap))
+            .build()
+        val mePerson = androidx.core.app.Person.Builder().setName("Me").build()
+        val messagingStyle = NotificationCompat.MessagingStyle(mePerson)
+            .addMessage(body, System.currentTimeMillis(), senderPerson)
+
         val builder = NotificationCompat.Builder(context, targetChannel)
             .setSmallIcon(android.R.drawable.sym_action_chat)
             .setLargeIcon(avatarBitmap)
             .setContentTitle(resolvedName)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setSubText(if (resolvedName != senderNumber && senderNumber.isNotBlank()) "SMS \u2022 $senderNumber \u2022 $formattedTime" else "SMS \u2022 $formattedTime")
+            .setStyle(messagingStyle)
+            .setSubText("Messages")
             .setCategory(if (isPriority) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)
+            .setShowWhen(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(android.R.drawable.ic_menu_send, "Mark Read", markReadPendingIntent)
-            .addAction(android.R.drawable.ic_menu_send, "Reply", replyPendingIntent)
+
+        // "Open link" when the message contains a web address (e.g. M-PESA / bank messages)
+        val firstLink = Regex("""https?://[^\s]+""").find(body)?.value?.trimEnd('.', ',', ')', ';')
+        if (firstLink != null) {
+            try {
+                val linkIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(firstLink))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val linkPending = PendingIntent.getActivity(
+                    context,
+                    (notificationId.toLong() xor 0x4C494E4BL).toInt(),
+                    linkIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.addAction(android.R.drawable.ic_menu_view, "Open link", linkPending)
+            } catch (_: Exception) {}
+        }
+        builder.addAction(android.R.drawable.ic_menu_send, "Mark as read", markReadPendingIntent)
+        // Short codes and names such as "MPESA" cannot receive replies, so Reply only for real numbers
+        if (senderNumber.count { it.isDigit() } >= 7) {
+            builder.addAction(android.R.drawable.ic_menu_send, "Reply", replyPendingIntent)
+        }
         if (appInFront) {
             builder.setPriority(NotificationCompat.PRIORITY_LOW)
                 .setSilent(true)

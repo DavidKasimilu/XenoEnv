@@ -193,20 +193,51 @@ fun AddCloneDialog(
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
 
-                        LazyColumn(
+                        val recommended = if (searchQuery.isBlank()) {
+                            filteredApps.filter { it.packageName in RECOMMENDED_CLONE_PACKAGES }
+                        } else emptyList()
+                        val others = if (searchQuery.isBlank()) {
+                            filteredApps.filter { it.packageName !in RECOMMENDED_CLONE_PACKAGES }
+                        } else filteredApps
+
+                        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
+                                .testTag("clone_app_drawer_grid")
                         ) {
-                            items(filteredApps, key = { it.packageName }) { app ->
-                                InstalledAppListItem(
-                                    app = app,
-                                    onClick = {
+                            if (recommended.isNotEmpty()) {
+                                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                                    Text(
+                                        text = "Can be cloned",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                                    )
+                                }
+                                items(recommended, key = { "rec_" + it.packageName }) { app ->
+                                    CloneAppGridItem(app = app, cloneable = true) {
                                         selectedApp = app
                                         customName = "${app.appName} (Clone 1)"
                                     }
-                                )
+                                }
+                                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                                    Text(
+                                        text = "All apps",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                                    )
+                                }
+                            }
+                            items(others, key = { it.packageName }) { app ->
+                                CloneAppGridItem(app = app, cloneable = app.packageName in RECOMMENDED_CLONE_PACKAGES) {
+                                    selectedApp = app
+                                    customName = "${app.appName} (Clone 1)"
+                                }
                             }
                         }
                     }
@@ -474,5 +505,68 @@ fun parseHexColor(hex: String): Color {
         }
     } catch (_: Exception) {
         Color(0xFF4CAF50)
+    }
+}
+
+
+/** Apps that have a full web version, so they run as a real separate-account clone inside the app. */
+private val RECOMMENDED_CLONE_PACKAGES = setOf(
+    "com.whatsapp",
+    "com.whatsapp.w4b",
+    "com.instagram.android",
+    "com.facebook.katana",
+    "com.google.android.youtube",
+    "com.google.android.gm",
+    "com.discord"
+)
+
+/** One app of the drawer grid: big icon, name and a small "Web clone" mark when cloning is supported. */
+@Composable
+private fun CloneAppGridItem(
+    app: InstalledAppItem,
+    cloneable: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box {
+            AppIconImage(
+                iconData = app.icon,
+                fallbackName = app.appName,
+                modifier = Modifier.size(52.dp)
+            )
+            if (cloneable) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF34A853)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Can be cloned",
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = app.appName,
+            fontSize = 12.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            lineHeight = 14.sp
+        )
     }
 }

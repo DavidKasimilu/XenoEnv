@@ -137,6 +137,28 @@ object CloneWebViewPool {
     }
 }
 
+// Clones created from release 01 onward get their OWN browser profile (own cookies, storage and login),
+// so a second WhatsApp / Instagram clone is a genuinely separate account. Clones that existed before this
+// release keep the shared profile so nobody is logged out.
+private const val CLONE_PROFILE_START_MS = 1796083200000L
+
+private fun applyCloneProfile(webView: WebView, instance: ClonedAppInstance) {
+    if (instance.createdAt < CLONE_PROFILE_START_MS) return
+    try {
+        val featureClass = Class.forName("androidx.webkit.WebViewFeature")
+        val supported = featureClass
+            .getMethod("isFeatureSupported", String::class.java)
+            .invoke(null, "MULTI_PROFILE") as? Boolean ?: false
+        if (!supported) return
+        val profileName = "xeno_" + instance.instanceId.filter { it.isLetterOrDigit() }.take(40)
+        Class.forName("androidx.webkit.WebViewCompat")
+            .getMethod("setProfile", WebView::class.java, String::class.java)
+            .invoke(null, webView, profileName)
+    } catch (_: Throwable) {
+        // Older WebView without profile support: falls back to the shared profile
+    }
+}
+
 private const val IG_REELS_PERF_TWEAKS_ENABLED = true
 
 // Chrome major version of this phone's WebView. WhatsApp Web only enables calling for current
@@ -4668,6 +4690,7 @@ fun CloneWorkspaceScreen(
                                 existing
                             } else {
                                 WebView(ctx).apply {
+                                    applyCloneProfile(this, instance)
                                     layoutParams = ViewGroup.LayoutParams(
                                         ViewGroup.LayoutParams.MATCH_PARENT,
                                         ViewGroup.LayoutParams.MATCH_PARENT

@@ -15,6 +15,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import com.example.ui.components.XenoNavigationRail
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -254,6 +265,8 @@ fun XenoApp(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Tablets / unfolded foldables / landscape: side navigation rail + two-pane Messages
+    val isWideScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     androidx.compose.runtime.LaunchedEffect(uiState.contacts) {
         com.example.ui.components.ContactPhotoRegistry.update(uiState.contacts)
     }
@@ -548,6 +561,34 @@ fun XenoApp(
         return
     }
 
+    val renderMessages: @Composable (Modifier) -> Unit = { m ->
+        MessagesScreen(
+                                        listState = messagesListState,
+                                        threads = uiState.smsThreads,
+                                        searchQuery = uiState.smsSearchQuery,
+                                        onSearchQueryChange = { viewModel.setSmsSearchQuery(it) },
+                                        onOpenThread = { viewModel.openChatThread(it) },
+                                        onDeleteThread = { viewModel.deleteChatThread(it) },
+                                        onStartNewChat = { viewModel.setShowNewChatDialog(true) },
+                                        subTab = uiState.messagesSubTab,
+                                        onSubTabChange = { viewModel.setMessagesSubTab(it) },
+                                        notifications = uiState.deviceNotifications,
+                                        hasNotificationAccess = uiState.hasNotificationAccess,
+                                        onRequestNotificationAccess = {
+                                            XenoNotificationListenerService.openNotificationSettings(context)
+                                        },
+                                        onDismissNotification = { viewModel.dismissNotification(it) },
+                                        onClearAllNotifications = { viewModel.clearAllNotifications() },
+                                        onAddSampleAlerts = { viewModel.addSampleCommunicationAlerts() },
+                                        onSimulateAlert = { viewModel.simulateIncomingAlert(it) },
+                                        onOpenAppDetailsSettings = { XenoNotificationListenerService.openAppDetailsSettings(context) },
+                                        onSimulateSms = { viewModel.simulateIncomingSms() },
+                                        onReplyNotification = { notif, text -> viewModel.replyToNotification(notif, text) },
+                                        onOpenSettings = { viewModel.selectTab(XenoTab.SETTINGS) },
+                                        modifier = m
+                                    )
+    }
+
     // Normal full-screen phone app Scaffold (no floating window)
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -555,7 +596,8 @@ fun XenoApp(
             contentWindowInsets = WindowInsets.systemBars,
             snackbarHost = {},
             bottomBar = {
-                if (uiState.activeChatThread == null &&
+                if (!isWideScreen &&
+                    uiState.activeChatThread == null &&
                     uiState.activeSpaceInstanceId == null &&
                     !uiState.showMediaManager &&
                     !uiState.showDocsManager &&
@@ -575,8 +617,55 @@ fun XenoApp(
                     )
                 }
             }
-        ) { innerPadding ->
-            val effectivePadding = if (isImmersiveVideoActive) PaddingValues(0.dp) else innerPadding
+        )
+
+        // Side navigation rail on tablets / wide windows (replaces the bottom bar)
+        if (isWideScreen &&
+            uiState.activeSpaceInstanceId == null &&
+            !uiState.showMediaManager &&
+            !uiState.showDocsManager &&
+            !uiState.showMusicPlayer &&
+            !uiState.showCameraApp &&
+            uiState.selectedVideoItem == null &&
+            !uiState.isBrowserHeaderHidden &&
+            !uiState.isBrowserFullscreenVideo
+        ) {
+            XenoNavigationRail(
+                currentTab = uiState.currentTab,
+                onTabSelected = {
+                    viewModel.setAppAlertsDrawerOpen(false)
+                    viewModel.selectTab(it)
+                },
+                missedCallsCount = 0,
+                unreadMessagesCount = unreadSmsCount,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start + WindowInsetsSides.Top + WindowInsetsSides.Bottom))
+            )
+        } { innerPadding ->
+            val showNavRail = isWideScreen &&
+                uiState.activeSpaceInstanceId == null &&
+                !uiState.showMediaManager &&
+                !uiState.showDocsManager &&
+                !uiState.showMusicPlayer &&
+                !uiState.showCameraApp &&
+                uiState.selectedVideoItem == null &&
+                !uiState.isBrowserHeaderHidden &&
+                !uiState.isBrowserFullscreenVideo
+            val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+            val effectivePadding = if (isImmersiveVideoActive) {
+                PaddingValues(0.dp)
+            } else if (showNavRail) {
+                PaddingValues(
+                    start = innerPadding.calculateStartPadding(layoutDirection) + 80.dp,
+                    top = innerPadding.calculateTopPadding(),
+                    end = innerPadding.calculateEndPadding(layoutDirection),
+                    bottom = innerPadding.calculateBottomPadding()
+                )
+            } else {
+                innerPadding
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -661,7 +750,38 @@ fun XenoApp(
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
                         // Main Content View
-                        if (uiState.activeChatThread != null) {
+                        if (isWideScreen && uiState.currentTab == XenoTab.MESSAGES) {
+                            // Two panes: conversations on the left, the open chat on the right
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                renderMessages(Modifier.width(400.dp).fillMaxHeight())
+                                androidx.compose.material3.VerticalDivider(color = Color(0xFF2A2A2A))
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .background(Color(0xFF131313))
+                                ) {
+                                    val openThread = uiState.activeChatThread
+                                    if (openThread != null) {
+                                        ChatScreen(
+                                            thread = openThread,
+                                            messages = uiState.activeChatMessages,
+                                            onBackClick = { viewModel.closeChat() },
+                                            onSendMessage = { text, sim -> viewModel.sendChatMessage(text, sim) },
+                                            onDeleteMessage = { viewModel.deleteChatMessage(it) },
+                                            onDeleteThread = { viewModel.deleteChatThread(openThread) }
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Select a conversation",
+                                            color = Color(0xFFC6C6C6),
+                                            fontSize = 18.sp,
+                                            modifier = Modifier.align(Alignment.Center)
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (uiState.activeChatThread != null) {
                             ChatScreen(
                                 thread = uiState.activeChatThread!!,
                                 messages = uiState.activeChatMessages,
@@ -673,6 +793,22 @@ fun XenoApp(
                                 }
                             )
                         } else {
+                            val tabMaxWidth = when (uiState.currentTab) {
+                                XenoTab.KEYPAD -> 520.dp
+                                XenoTab.CALLS, XenoTab.CONTACTS, XenoTab.SETTINGS -> 720.dp
+                                else -> androidx.compose.ui.unit.Dp.Unspecified
+                            }
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .then(
+                                            if (tabMaxWidth.isSpecified) Modifier.widthIn(max = tabMaxWidth) else Modifier
+                                        )
+                                        .fillMaxSize()
+                                ) {
                             when (uiState.currentTab) {
                                 XenoTab.CALLS -> {
                                     CallsScreen(
@@ -721,30 +857,7 @@ fun XenoApp(
                                     )
                                 }
                                 XenoTab.MESSAGES -> {
-                                    MessagesScreen(
-                                        listState = messagesListState,
-                                        threads = uiState.smsThreads,
-                                        searchQuery = uiState.smsSearchQuery,
-                                        onSearchQueryChange = { viewModel.setSmsSearchQuery(it) },
-                                        onOpenThread = { viewModel.openChatThread(it) },
-                                        onDeleteThread = { viewModel.deleteChatThread(it) },
-                                        onStartNewChat = { viewModel.setShowNewChatDialog(true) },
-                                        subTab = uiState.messagesSubTab,
-                                        onSubTabChange = { viewModel.setMessagesSubTab(it) },
-                                        notifications = uiState.deviceNotifications,
-                                        hasNotificationAccess = uiState.hasNotificationAccess,
-                                        onRequestNotificationAccess = {
-                                            XenoNotificationListenerService.openNotificationSettings(context)
-                                        },
-                                        onDismissNotification = { viewModel.dismissNotification(it) },
-                                        onClearAllNotifications = { viewModel.clearAllNotifications() },
-                                        onAddSampleAlerts = { viewModel.addSampleCommunicationAlerts() },
-                                        onSimulateAlert = { viewModel.simulateIncomingAlert(it) },
-                                        onOpenAppDetailsSettings = { XenoNotificationListenerService.openAppDetailsSettings(context) },
-                                        onSimulateSms = { viewModel.simulateIncomingSms() },
-                                        onReplyNotification = { notif, text -> viewModel.replyToNotification(notif, text) },
-                                        onOpenSettings = { viewModel.selectTab(XenoTab.SETTINGS) }
-                                    )
+                                    renderMessages(Modifier.fillMaxSize())
                                 }
                                 XenoTab.BROWSER, XenoTab.CLONE_SPACE -> {
                                     BrowserHubScreen(
@@ -849,6 +962,8 @@ fun XenoApp(
                                         onOpenSettings = { viewModel.selectTab(XenoTab.SETTINGS) },
                                         modifier = Modifier.fillMaxSize()
                                     )
+                                }
+                            }
                                 }
                             }
                         }

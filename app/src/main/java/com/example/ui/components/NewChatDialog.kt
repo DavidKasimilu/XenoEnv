@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -94,9 +96,14 @@ fun NewChatDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         BackHandler(onBack = onDismiss)
-        Column(
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color(0xFF1F1F1F)),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
             modifier = Modifier
-                .fillMaxSize()
+                .widthIn(max = 640.dp)
+                .fillMaxHeight()
                 .background(Color(0xFF1F1F1F))
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -282,6 +289,7 @@ fun NewChatDialog(
                     }
                 }
             }
+        }
         }
     }
 }

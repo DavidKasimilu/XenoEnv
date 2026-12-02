@@ -995,7 +995,7 @@ private fun FolderGroupedGrid(
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Adaptive(minSize = 110.dp),
         modifier = modifier
             .fillMaxSize()
             .testTag("gallery_folder_grid"),
@@ -1136,7 +1136,7 @@ private fun MonthGroupedGrid(
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(5),
+        columns = GridCells.Adaptive(minSize = 76.dp),
         modifier = modifier
             .fillMaxSize()
             .testTag("gallery_folder_grid"),

@@ -38,15 +38,8 @@ data class BottomBarItem(
     val badgeCount: Int = 0
 )
 
-@Composable
-fun XenoBottomBar(
-    currentTab: XenoTab,
-    onTabSelected: (XenoTab) -> Unit,
-    missedCallsCount: Int,
-    unreadMessagesCount: Int,
-    modifier: Modifier = Modifier
-) {
-    val items = listOf(
+private fun buildBarItems(missedCallsCount: Int, unreadMessagesCount: Int): List<BottomBarItem> {
+    return listOf(
         BottomBarItem(
             tab = XenoTab.CALLS,
             label = "Home",
@@ -74,6 +67,17 @@ fun XenoBottomBar(
             unselectedIcon = Icons.Outlined.Layers
         )
     )
+}
+
+@Composable
+fun XenoBottomBar(
+    currentTab: XenoTab,
+    onTabSelected: (XenoTab) -> Unit,
+    missedCallsCount: Int,
+    unreadMessagesCount: Int,
+    modifier: Modifier = Modifier
+) {
+    val items = buildBarItems(missedCallsCount, unreadMessagesCount)
 
     NavigationBar(
         modifier = modifier
@@ -130,5 +134,63 @@ fun XenoBottomBar(
                 modifier = Modifier.testTag("tab_${item.tab.name.lowercase()}")
             )
         }
+    }
+}
+
+
+/** Tablet / wide-screen navigation: the same destinations as the bottom bar, as a side rail. */
+@Composable
+fun XenoNavigationRail(
+    currentTab: XenoTab,
+    onTabSelected: (XenoTab) -> Unit,
+    missedCallsCount: Int,
+    unreadMessagesCount: Int,
+    modifier: Modifier = Modifier
+) {
+    val items = buildBarItems(missedCallsCount, unreadMessagesCount)
+    androidx.compose.material3.NavigationRail(
+        modifier = modifier.testTag("xeno_navigation_rail"),
+        containerColor = Color(0xFF1B1B1B)
+    ) {
+        androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
+        items.forEach { item ->
+            val isSelected = currentTab == item.tab
+            androidx.compose.material3.NavigationRailItem(
+                selected = isSelected,
+                onClick = { onTabSelected(item.tab) },
+                alwaysShowLabel = true,
+                colors = androidx.compose.material3.NavigationRailItemDefaults.colors(
+                    indicatorColor = Color(0xFF474747),
+                    selectedIconColor = Color.White,
+                    unselectedIconColor = Color(0xFF9E9E9E),
+                    selectedTextColor = Color.White,
+                    unselectedTextColor = Color(0xFF9E9E9E)
+                ),
+                icon = {
+                    if (item.badgeCount > 0) {
+                        BadgedBox(
+                            badge = {
+                                Badge {
+                                    Text(text = if (item.badgeCount > 99) "99+" else item.badgeCount.toString())
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                            contentDescription = item.label
+                        )
+                    }
+                },
+                label = { Text(text = item.label, fontSize = 11.sp, maxLines = 1) },
+                modifier = Modifier.testTag("rail_tab_${item.tab.name.lowercase()}")
+            )
+        }
+        androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
     }
 }

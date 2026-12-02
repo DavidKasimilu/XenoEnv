@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -372,9 +374,14 @@ fun ContactsScreen(
                 Color(0xFF8A1A16), Color(0xFF00522C), Color(0xFF753403),
                 Color(0xFF8E0C63), Color(0xFF5B2DA8), Color(0xFF004E5D)
             )
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color(0xFF1F1F1F)),
+                contentAlignment = Alignment.TopCenter
+            ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .widthIn(max = 560.dp)
+                    .fillMaxHeight()
                     .background(Color(0xFF1F1F1F))
                     .statusBarsPadding()
                     .navigationBarsPadding()
@@ -552,6 +559,7 @@ fun ContactsScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(32.dp))
+            }
             }
         }
 

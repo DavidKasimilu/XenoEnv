@@ -115,6 +115,8 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
+  // Separate WebView profiles: each new WhatsApp / Instagram clone keeps its own account and storage
+  implementation("androidx.webkit:webkit:1.13.0")
   implementation(libs.androidx.core.splashscreen)
   implementation(libs.androidx.profileinstaller)
   // implementation(libs.androidx.datastore.preferences)
