@@ -617,33 +617,7 @@ fun XenoApp(
                     )
                 }
             }
-        )
-
-        // Side navigation rail on tablets / wide windows (replaces the bottom bar)
-        if (isWideScreen &&
-            uiState.activeSpaceInstanceId == null &&
-            !uiState.showMediaManager &&
-            !uiState.showDocsManager &&
-            !uiState.showMusicPlayer &&
-            !uiState.showCameraApp &&
-            uiState.selectedVideoItem == null &&
-            !uiState.isBrowserHeaderHidden &&
-            !uiState.isBrowserFullscreenVideo
-        ) {
-            XenoNavigationRail(
-                currentTab = uiState.currentTab,
-                onTabSelected = {
-                    viewModel.setAppAlertsDrawerOpen(false)
-                    viewModel.selectTab(it)
-                },
-                missedCallsCount = 0,
-                unreadMessagesCount = unreadSmsCount,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxHeight()
-                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start + WindowInsetsSides.Top + WindowInsetsSides.Bottom))
-            )
-        } { innerPadding ->
+        ) { innerPadding ->
             val showNavRail = isWideScreen &&
                 uiState.activeSpaceInstanceId == null &&
                 !uiState.showMediaManager &&
@@ -970,6 +944,32 @@ fun XenoApp(
                     }
                 }
             }
+        }
+
+        // Side navigation rail on tablets / wide windows (replaces the bottom bar)
+        if (isWideScreen &&
+            uiState.activeSpaceInstanceId == null &&
+            !uiState.showMediaManager &&
+            !uiState.showDocsManager &&
+            !uiState.showMusicPlayer &&
+            !uiState.showCameraApp &&
+            uiState.selectedVideoItem == null &&
+            !uiState.isBrowserHeaderHidden &&
+            !uiState.isBrowserFullscreenVideo
+        ) {
+            XenoNavigationRail(
+                currentTab = uiState.currentTab,
+                onTabSelected = {
+                    viewModel.setAppAlertsDrawerOpen(false)
+                    viewModel.selectTab(it)
+                },
+                missedCallsCount = 0,
+                unreadMessagesCount = unreadSmsCount,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start + WindowInsetsSides.Top + WindowInsetsSides.Bottom))
+            )
         }
 
         // App Alerts Drawer Overlay (full screen overlay)
