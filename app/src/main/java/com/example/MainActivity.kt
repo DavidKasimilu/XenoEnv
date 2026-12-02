@@ -156,7 +156,10 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {}
         applyLockScreenAndWakeFlags()
         applyHighRefreshRateAndPerformanceFlags()
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         currentIntentState.value = intent
         intentTriggerCounter.intValue++
 
@@ -495,7 +498,9 @@ fun XenoApp(
 
     // Back handling for standard navigation stack
     BackHandler {
-        if (uiState.showCameraApp) {
+        if (uiState.activeUtilityApp != null) {
+            viewModel.setActiveUtilityApp(null)
+        } else if (uiState.showCameraApp) {
             viewModel.setShowCameraApp(false)
         } else if (uiState.activeChatThread != null) {
             viewModel.closeChat()
@@ -563,6 +568,42 @@ fun XenoApp(
         return
     }
 
+    val renderCalls: @Composable (Modifier) -> Unit = { m ->
+        CallsScreen(
+            listState = callListState,
+            callLogs = uiState.callLogs,
+            filter = uiState.callFilter,
+            onFilterChange = { viewModel.setCallFilter(it) },
+            onDeleteCall = { viewModel.deleteCallLog(it) },
+            onClearAll = { viewModel.clearAllCallLogs() },
+            onClearMissedCalls = { viewModel.clearMissedCallLogs() },
+            onMarkMissedSeen = { viewModel.markMissedCallsAsSeen() },
+            onStartSms = { number, name -> viewModel.startChatWithNumber(number, name) },
+            onOpenContacts = { viewModel.selectTab(XenoTab.CONTACTS) },
+            onStartCall = { number, name -> viewModel.startCall(number = number, name = name) },
+            onStartCallWithSim = { number, name, sim -> viewModel.startCall(number = number, name = name, simCard = sim) },
+            onWhatsAppCall = { number, name -> viewModel.initiateWhatsAppCall(context, number, name) },
+            onSpeedBoost = { viewModel.triggerSpeedBoost() },
+            onOpenSettings = { viewModel.selectTab(XenoTab.SETTINGS) },
+            modifier = m
+        )
+    }
+
+    val renderKeypad: @Composable (Modifier) -> Unit = { m ->
+        KeypadScreen(
+            digits = uiState.dialpadDigits,
+            onDigitClick = { viewModel.appendDialpadDigit(it) },
+            onBackspace = { viewModel.backspaceDialpad() },
+            onClear = { viewModel.clearDialpad() },
+            onSettingsClick = { viewModel.selectTab(XenoTab.CALLS) },
+            contacts = uiState.contacts,
+            onStartSms = { number, name -> viewModel.startChatWithNumber(number, name) },
+            onStartCall = { number, name -> viewModel.startCall(number = number, name = name) },
+            onStartCallWithSim = { number, name, sim -> viewModel.startCall(number = number, name = name, simCard = sim) },
+            modifier = m
+        )
+    }
+
     val renderMessages: @Composable (Modifier) -> Unit = { m ->
         MessagesScreen(
                                         listState = messagesListState,
@@ -592,9 +633,10 @@ fun XenoApp(
     }
 
     // Normal full-screen phone app Scaffold (no floating window)
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF1F1F1F))) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = Color(0xFF1F1F1F),
             contentWindowInsets = WindowInsets.systemBars,
             snackbarHost = {},
             bottomBar = {
@@ -604,6 +646,7 @@ fun XenoApp(
                     !uiState.showMediaManager &&
                     !uiState.showDocsManager &&
                     !uiState.showMusicPlayer &&
+                    uiState.activeUtilityApp == null &&
                     uiState.selectedVideoItem == null &&
                     !uiState.isBrowserHeaderHidden &&
                     !uiState.isBrowserFullscreenVideo
@@ -626,6 +669,7 @@ fun XenoApp(
                 !uiState.showDocsManager &&
                 !uiState.showMusicPlayer &&
                 !uiState.showCameraApp &&
+                uiState.activeUtilityApp == null &&
                 uiState.selectedVideoItem == null &&
                 !uiState.isBrowserHeaderHidden &&
                 !uiState.isBrowserFullscreenVideo
@@ -660,6 +704,30 @@ fun XenoApp(
                             },
                             modifier = Modifier.fillMaxSize()
                         )
+                    }
+                } else if (uiState.activeUtilityApp != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = Color(0xFF131313)
+                    ) {
+                        when (uiState.activeUtilityApp) {
+                            com.example.ui.viewmodel.UtilityApp.CALCULATOR ->
+                                com.example.ui.screens.CalculatorScreen(
+                                    onClose = { viewModel.setActiveUtilityApp(null) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            com.example.ui.viewmodel.UtilityApp.ALARM ->
+                                com.example.ui.screens.AlarmScreen(
+                                    onClose = { viewModel.setActiveUtilityApp(null) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            com.example.ui.viewmodel.UtilityApp.CALENDAR ->
+                                com.example.ui.screens.CalendarScreen(
+                                    onClose = { viewModel.setActiveUtilityApp(null) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            else -> {}
+                        }
                     }
                 } else if (uiState.selectedVideoItem != null) {
                     VideoPlayerModal(
@@ -757,6 +825,16 @@ fun XenoApp(
                                     }
                                 }
                             }
+                        } else if (isWideScreen &&
+                            uiState.activeChatThread == null &&
+                            (uiState.currentTab == XenoTab.CALLS || uiState.currentTab == XenoTab.KEYPAD)
+                        ) {
+                            // Tablet Home: call history on the left, dialer on the right
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                renderCalls(Modifier.weight(1f).fillMaxHeight())
+                                androidx.compose.material3.VerticalDivider(color = Color(0xFF2A2A2A))
+                                renderKeypad(Modifier.width(420.dp).fillMaxHeight())
+                            }
                         } else if (uiState.activeChatThread != null) {
                             ChatScreen(
                                 thread = uiState.activeChatThread!!,
@@ -787,38 +865,10 @@ fun XenoApp(
                                 ) {
                             when (uiState.currentTab) {
                                 XenoTab.CALLS -> {
-                                    CallsScreen(
-                                        listState = callListState,
-                                        callLogs = uiState.callLogs,
-                                        filter = uiState.callFilter,
-                                        onFilterChange = { viewModel.setCallFilter(it) },
-                                        onDeleteCall = { viewModel.deleteCallLog(it) },
-                                        onClearAll = { viewModel.clearAllCallLogs() },
-                                        onClearMissedCalls = { viewModel.clearMissedCallLogs() },
-                                        onMarkMissedSeen = { viewModel.markMissedCallsAsSeen() },
-                                        onStartSms = { number, name -> viewModel.startChatWithNumber(number, name) },
-                                        onOpenContacts = { viewModel.selectTab(XenoTab.CONTACTS) },
-                                        onStartCall = { number, name -> viewModel.startCall(number = number, name = name) },
-                                        onStartCallWithSim = { number, name, sim -> viewModel.startCall(number = number, name = name, simCard = sim) },
-                                        onWhatsAppCall = { number, name -> viewModel.initiateWhatsAppCall(context, number, name) },
-                                        onSpeedBoost = { viewModel.triggerSpeedBoost() },
-                                        onOpenSettings = { viewModel.selectTab(XenoTab.SETTINGS) },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                                    renderCalls(Modifier.fillMaxSize())
                                 }
                                 XenoTab.KEYPAD -> {
-                                    KeypadScreen(
-                                        digits = uiState.dialpadDigits,
-                                        onDigitClick = { viewModel.appendDialpadDigit(it) },
-                                        onBackspace = { viewModel.backspaceDialpad() },
-                                        onClear = { viewModel.clearDialpad() },
-                                        onSettingsClick = { viewModel.selectTab(XenoTab.CALLS) },
-                                        contacts = uiState.contacts,
-                                        onStartSms = { number, name -> viewModel.startChatWithNumber(number, name) },
-                                        onStartCall = { number, name -> viewModel.startCall(number = number, name = name) },
-                                        onStartCallWithSim = { number, name, sim -> viewModel.startCall(number = number, name = name, simCard = sim) },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                                    renderKeypad(Modifier.fillMaxSize())
                                 }
                                 XenoTab.CONTACTS -> {
                                     ContactsScreen(
@@ -896,6 +946,9 @@ fun XenoApp(
                                         onSetShowDocsManager = { viewModel.setShowDocsManager(it) },
                                         onSetShowMusicPlayer = { viewModel.setShowMusicPlayer(it) },
                                         onOpenCamera = { viewModel.setShowCameraApp(true) },
+                                        onOpenCalculator = { viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.CALCULATOR) },
+                                        onOpenAlarm = { viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.ALARM) },
+                                        onOpenCalendar = { viewModel.setActiveUtilityApp(com.example.ui.viewmodel.UtilityApp.CALENDAR) },
                                         onSavePassword = { domain, title, username, pass ->
                                             viewModel.savePassword(domain, title, username, pass)
                                         },
@@ -955,6 +1008,7 @@ fun XenoApp(
             !uiState.showDocsManager &&
             !uiState.showMusicPlayer &&
             !uiState.showCameraApp &&
+            uiState.activeUtilityApp == null &&
             uiState.selectedVideoItem == null &&
             !uiState.isBrowserHeaderHidden &&
             !uiState.isBrowserFullscreenVideo

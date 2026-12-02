@@ -147,14 +147,15 @@ fun XenoNavigationRail(
     unreadMessagesCount: Int,
     modifier: Modifier = Modifier
 ) {
-    val items = buildBarItems(missedCallsCount, unreadMessagesCount)
+    // Tablet Home already contains the dialer, so the separate Keypad destination is hidden
+    val items = buildBarItems(missedCallsCount, unreadMessagesCount).filter { it.tab != XenoTab.KEYPAD }
     androidx.compose.material3.NavigationRail(
         modifier = modifier.testTag("xeno_navigation_rail"),
         containerColor = Color(0xFF1B1B1B)
     ) {
         androidx.compose.foundation.layout.Spacer(modifier = Modifier.weight(1f))
         items.forEach { item ->
-            val isSelected = currentTab == item.tab
+            val isSelected = currentTab == item.tab || (item.tab == XenoTab.CALLS && currentTab == XenoTab.KEYPAD)
             androidx.compose.material3.NavigationRailItem(
                 selected = isSelected,
                 onClick = { onTabSelected(item.tab) },

@@ -28,6 +28,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -96,6 +99,9 @@ fun SpaceSandboxScreen(
     onOpenDocs: () -> Unit = {},
     onOpenMusic: () -> Unit = {},
     onOpenCamera: () -> Unit = {},
+    onOpenCalculator: () -> Unit = {},
+    onOpenAlarm: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
     onBackToBrowser: () -> Unit = {},
     onBackToHome: () -> Unit = onBackToBrowser,
     modifier: Modifier = Modifier
@@ -182,10 +188,88 @@ fun SpaceSandboxScreen(
                 onClick = onOpenCamera
             )
 
+            UtilityShortcutIconItem(
+                label = "Calculator",
+                icon = Icons.Filled.Calculate,
+                gradientTop = Color(0xFFF59E0B),
+                gradientBottom = Color(0xFFEA580C),
+                tag = "clone_space_calculator_shortcut",
+                onClick = onOpenCalculator
+            )
+
+            UtilityShortcutIconItem(
+                label = "Alarm",
+                icon = Icons.Filled.Alarm,
+                gradientTop = Color(0xFF14B8A6),
+                gradientBottom = Color(0xFF0F766E),
+                tag = "clone_space_alarm_shortcut",
+                onClick = onOpenAlarm
+            )
+
+            UtilityShortcutIconItem(
+                label = "Calendar",
+                icon = Icons.Filled.CalendarMonth,
+                gradientTop = Color(0xFF3B82F6),
+                gradientBottom = Color(0xFF1D4ED8),
+                tag = "clone_space_calendar_shortcut",
+                onClick = onOpenCalendar
+            )
+
             AddCloneTileItem(onClick = onOpenAddClone)
         }
 
         Spacer(modifier = Modifier.height(36.dp))
+    }
+}
+
+@Composable
+private fun UtilityShortcutIconItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    gradientTop: Color,
+    gradientBottom: Color,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(96.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .testTag(tag)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(68.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.verticalGradient(colors = listOf(gradientTop, gradientBottom)))
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

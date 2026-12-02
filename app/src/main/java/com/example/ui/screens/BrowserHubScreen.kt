@@ -103,6 +103,9 @@ fun BrowserHubScreen(
     onSetShowDocsManager: (Boolean) -> Unit = {},
     onSetShowMusicPlayer: (Boolean) -> Unit = {},
     onOpenCamera: () -> Unit = {},
+    onOpenCalculator: () -> Unit = {},
+    onOpenAlarm: () -> Unit = {},
+    onOpenCalendar: () -> Unit = {},
     onSavePassword: (domain: String, title: String, username: String, pass: String) -> Unit = { _, _, _, _ -> },
     onDeletePassword: (Long) -> Unit = {},
     onPlayVideo: (MediaItem) -> Unit = {},
@@ -183,6 +186,9 @@ fun BrowserHubScreen(
                         onOpenDocs = { onSetShowDocsManager(true) },
                         onOpenMusic = { onSetShowMusicPlayer(true) },
                         onOpenCamera = onOpenCamera,
+                        onOpenCalculator = onOpenCalculator,
+                        onOpenAlarm = onOpenAlarm,
+                        onOpenCalendar = onOpenCalendar,
                         onBackToBrowser = { onDualTabChanged(BrowserDualTab.BROWSER) },
                         onBackToHome = onBackToHome
                     )

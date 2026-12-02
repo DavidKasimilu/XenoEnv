@@ -77,6 +77,9 @@ enum class XenoTab {
     SETTINGS
 }
 
+/** Built-in utility apps shown in the Apps (Space) grid. */
+enum class UtilityApp { CALCULATOR, ALARM, CALENDAR }
+
 enum class MessagesSubTab {
     SMS,
     NOTIFICATIONS
@@ -187,6 +190,7 @@ data class XenoUiState(
 
     // Camera & WhatsApp Call state
     val showCameraApp: Boolean = false,
+    val activeUtilityApp: UtilityApp? = null,
     val incomingWhatsAppCall: WhatsAppCallState? = null,
     val activeInAppWhatsAppCall: InAppWhatsAppCallSession? = null
 ) {
@@ -2250,6 +2254,10 @@ class XenoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissSpeedBoostOverlay() {
         _uiState.update { it.copy(showSpeedBoostOverlay = false) }
+    }
+
+    fun setActiveUtilityApp(app: UtilityApp?) {
+        _uiState.update { it.copy(activeUtilityApp = app) }
     }
 
     fun setShowCameraApp(show: Boolean) {
